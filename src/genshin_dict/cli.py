@@ -6,7 +6,13 @@ import sys
 from pathlib import Path
 
 from .crawler import START_URL, TraversalError, TraversalInterrupted, crawl
-from .exporters import write_data_license_note, write_fcitx, write_microsoft, write_wordlist
+from .exporters import (
+    write_data_license_note,
+    write_fcitx,
+    write_microsoft_dat,
+    write_microsoft_source,
+    write_wordlist,
+)
 
 
 def _add_output_argument(parser: argparse.ArgumentParser) -> None:
@@ -130,7 +136,10 @@ def generate_phase(args: argparse.Namespace) -> int:
         raise TraversalError("The filtered-word file is empty; existing outputs were not changed")
     args.output.mkdir(parents=True, exist_ok=True)
     write_wordlist(ordered, args.output / "genshin-words.txt")
-    write_microsoft(ordered, args.output / "genshin-microsoft-pinyin.txt")
+    write_microsoft_source(ordered, args.output / "genshin-microsoft-pinyin-source.txt")
+    write_microsoft_dat(
+        ordered, args.output / "genshin-microsoft-pinyin.dat", overrides
+    )
     write_fcitx(
         ordered,
         args.output / "genshin-fcitx5-android.txt",

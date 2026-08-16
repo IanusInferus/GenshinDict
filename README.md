@@ -134,7 +134,10 @@ python -m genshin_dict.cli generate
 默认输出：
 
 - `dist/genshin-words.txt`：UTF-8 最终标准词条清单；
-- `dist/genshin-microsoft-pinyin.txt`：UTF-16，每行一个词条；
+- `dist/genshin-microsoft-pinyin.dat`：微软拼音“用户自定义短语”导入使用的
+  `mschxudp` 二进制文件；
+- `dist/genshin-microsoft-pinyin-source.txt`：UTF-16 可读中间词表，仅供检查，
+  不能直接导入当前微软拼音；
 - `dist/genshin-fcitx5-android.txt`：UTF-8 libime 文本词库，格式为
   `词条 全'拼 权重`。
 - `dist/DATA-LICENSE.txt`：随词库分发的数据许可及署名说明。
@@ -181,8 +184,9 @@ python -m genshin_dict.cli generate --output my-dist `
 
 ### 微软拼音
 
-在 Windows 的微软拼音设置中打开“自定义短语”，导入
-`dist/genshin-microsoft-pinyin.txt`。
+在 Windows 的微软拼音设置中打开“用户自定义短语”，导入
+`dist/genshin-microsoft-pinyin.dat`。不要导入 `-source.txt`；它只是便于人工检查的
+中间文件。
 
 ### Android 小企鹅输入法
 
@@ -199,7 +203,8 @@ python -m genshin_dict.cli generate --output my-dist `
 | `dist/filtered-words.txt` | 外部 LLM/审核者 | 最终批准的生成输入 |
 | `dist/pronunciation-overrides.txt` | 外部 LLM/审核者 | 稀疏的多音字及特殊读音覆盖 |
 | `dist/genshin-words.txt` | 生成程序 | 标准最终词表 |
-| `dist/genshin-microsoft-pinyin.txt` | 生成程序 | 微软拼音导入文件 |
+| `dist/genshin-microsoft-pinyin.dat` | 生成程序 | 微软拼音二进制导入文件 |
+| `dist/genshin-microsoft-pinyin-source.txt` | 生成程序 | 可读的微软拼音中间词表 |
 | `dist/genshin-fcitx5-android.txt` | 生成程序 | Fcitx5 Android 导入文件 |
 | `dist/DATA-LICENSE.txt` | 获取/生成程序 | 数据来源及 CC BY-NC-SA 4.0 说明 |
 

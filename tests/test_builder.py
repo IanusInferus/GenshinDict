@@ -2,6 +2,7 @@ from argparse import Namespace
 from collections import deque
 from http.client import RemoteDisconnected
 from pathlib import Path
+import struct
 
 import pytest
 
@@ -19,7 +20,8 @@ from genshin_dict.exporters import (
     pinyin_for,
     write_data_license_note,
     write_fcitx,
-    write_microsoft,
+    write_microsoft_dat,
+    write_microsoft_source,
 )
 
 
@@ -239,9 +241,24 @@ def test_exports(tmp_path: Path):
     fcitx = tmp_path / "fcitx.txt"
     ms = tmp_path / "ms.txt"
     write_fcitx(["纳西妲"], fcitx)
-    write_microsoft(["纳西妲"], ms)
+    write_microsoft_source(["纳西妲"], ms)
     assert fcitx.read_text(encoding="utf-8") == "纳西妲 na'xi'da 100\n"
     assert ms.read_text(encoding="utf-16").splitlines() == ["纳西妲"]
     note = write_data_license_note(tmp_path)
     assert "CC BY-NC-SA 4.0" in note.read_text(encoding="utf-8")
     assert "BSD 3-Clause" in note.read_text(encoding="utf-8")
+
+
+def test_microsoft_dat_export(tmp_path: Path):
+    path = tmp_path / "phrases.dat"
+    write_microsoft_dat(["纳西妲", "重云"], path, {"重云": "chong'yun"})
+    data = path.read_bytes()
+    assert data[:8] == b"mschxudp"
+    offset_start, phrase_start, phrase_end, count = struct.unpack_from("<IIII", data, 16)
+    assert offset_start == 64
+    assert phrase_start == 64 + 4 * count
+    assert phrase_end == len(data)
+    assert count == 2
+    assert "naxida".encode("utf-16le") in data
+    assert "chongyun".encode("utf-16le") in data
+    assert "纳西妲".encode("utf-16le") in data

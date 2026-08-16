@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import struct
+import time
+from collections import defaultdict
 from pathlib import Path
 
 from pypinyin import Style, lazy_pinyin
@@ -44,12 +47,57 @@ def write_data_license_note(output_dir: Path) -> Path:
     return path
 
 
-def write_microsoft(phrases: list[str], path: Path) -> None:
-    # Microsoft Pinyin bulk import accepts one phrase per line. UTF-16 makes the
-    # file work consistently across current and legacy Windows import dialogs.
-    # Use logical newlines and let TextIO apply the platform convention. Passing
-    # CRLF explicitly would become CR-CR-LF on Windows.
+def write_microsoft_source(phrases: list[str], path: Path) -> None:
+    """Write a readable intermediate list, not an importable DAT file."""
     path.write_text("\n".join(phrases) + "\n", encoding="utf-16")
+
+
+def write_microsoft_dat(
+    phrases: list[str], path: Path, overrides: dict[str, str] | None = None
+) -> None:
+    """Write a Microsoft Pinyin mschxudp user-defined-phrase dictionary."""
+    positions: defaultdict[str, int] = defaultdict(int)
+    entries: list[tuple[bytes, bytes, int]] = []
+    for phrase in phrases:
+        code = pinyin_for(phrase, overrides).replace("'", "")
+        if not code:
+            continue
+        positions[code] += 1
+        position = positions[code]
+        if position > 255:
+            raise ValueError(f"Too many Microsoft Pinyin phrases for code: {code}")
+        entries.append((code.encode("utf-16le"), phrase.encode("utf-16le"), position))
+    entries.sort(key=lambda item: (item[0], item[1]))
+
+    records: list[bytes] = []
+    for code_bytes, phrase_bytes, position in entries:
+        record_header = (
+            b"\x10\x00\x10\x00"
+            + struct.pack("<H", 16 + len(code_bytes) + 2)
+            + bytes([position])
+            + b"\x06\x00\x00\x00\x00"
+            + b"\x00\x00"
+            + b"\xA5\x2C"
+        )
+        records.append(record_header + code_bytes + b"\x00\x00" + phrase_bytes + b"\x00\x00")
+
+    count = len(records)
+    phrase_start = 64 + 4 * count
+    offsets: list[int] = []
+    cumulative = 0
+    for record in records[:-1]:
+        cumulative += len(record)
+        offsets.append(cumulative)
+
+    header = bytearray(68)
+    header[:16] = b"mschxudp" + struct.pack("<HHHH", 2, 0x60, 1, 0)
+    struct.pack_into("<IIII", header, 16, 64, phrase_start, 0, count)
+    struct.pack_into("<I", header, 32, int(time.time()))
+    payload = bytes(header) + b"".join(struct.pack("<I", value) for value in offsets)
+    payload += b"".join(records)
+    payload = bytearray(payload)
+    struct.pack_into("<I", payload, 24, len(payload))
+    path.write_bytes(payload)
 
 
 def write_fcitx(
