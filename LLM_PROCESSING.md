@@ -5,8 +5,10 @@ that any capable LLM, interface, or human-review workflow can be used.
 
 ## Observed input profile
 
-`dist/raw-words.txt` was scanned on 2026-08-15. It contained 23,395 unique
-lines. The input is not a conventional word list: it mixes useful names with
+`dist/raw-words.txt` was initially scanned on 2026-08-15 and has since grown
+substantially through continued traversal. It contained 69,568 unique lines at
+the latest documented refinement pass. The exact count may continue to change.
+The input is not a conventional word list: it mixes useful names with
 MediaWiki link labels, section headings, gallery filenames, paths, guide prose,
 and fragments produced by nested page markup.
 
@@ -76,36 +78,78 @@ Reject entries whose primary meaning in context is:
 - an article-specific subpage path when only the base entity is useful, such as
   `/家园`, `/语音`, `/故事`, `/攻略`, or `/幻想真境剧诗`.
 
-## Permitted normalization
+## Ordered normalization and refinement rules
 
-The filtered list is not required to reproduce a raw line byte-for-byte. Apply
-only conservative transformations whose intended result is unambiguous:
+Apply these rules in order. The ordering is mandatory: identify structural
+numbers and semantic boundaries before deleting punctuation, otherwise prefixes
+such as `1.1.10` can become incorrectly glued to a valid name.
 
-1. Remove outline/table prefixes: `4.2 超激化` becomes `超激化` and
-   `1.1.10安柏·2020` is evaluated after removing `1.1.10`.
-2. Remove leading debris such as `#` or `/` when the remainder is a complete,
-   useful term.
-3. Remove a file extension or the `文件:` namespace only when the remaining
-   basename itself is clearly a canonical game term. Reject descriptive asset
-   filenames such as positions, icons, animations, or unreleased-avatar notes.
-4. Remove presentation suffixes such as `图鉴`, `一览`, `攻略`, `专题`, or
-   `页面` only when the remainder is independently meaningful.
-5. For gallery labels such as `安柏·2020`, remove the year only if the result is
-   the canonical entity `安柏`. Do not retain the gallery label itself.
-6. For a path such as `温迪/家园`, normally keep only `温迪`; discard the route
-   component. For slash-separated genuine aliases, split and keep each alias
-   only if each is independently useful and unambiguous.
-7. For incomplete bilingual annotations such as `尼姆芙（Nymph`, keep the
-   complete Chinese name `尼姆芙` when obvious. Do not repair or complete
-   missing Chinese title punctuation by guessing.
-8. Preserve punctuation that belongs to an official name, including `·`, `「」`,
-   `：`, `！`, and `？`. Remove punctuation only when it is structural debris.
-9. Prefer the canonical Simplified Chinese spelling when equivalent variants
-   occur. Do not translate or romanize terms.
-
-Never attach category names to terms, synthesize unseen aliases, rewrite an
-official title, or infer a missing half of a truncated name. A normalized term
-must be directly and confidently derivable from its input line.
+1. **Select formal terms.** Keep only stable Genshin names and established terms
+   covered by the objective above. Reject navigation, headings, update-note
+   scaffolding, chronology, prose, instructions, recommendations, editorial
+   text, generic labels, and mission-like quotations with no stable formal term.
+   Examples to reject include `1年前～半年前`, `一 全新角色`, `三 全新活动`,
+   `奴家是猫，名字叫寝子`, and `“瑶瑶”无期`.
+2. **Remove structural prefixes before punctuation.** Strip complete outline,
+   table, gallery, and section prefixes such as `1 `, `1.1.10`, `4&5.`, and
+   glued variants such as `100侦察骑士`. Also strip leading Roman numerals
+   `Ⅰ`-`Ⅵ` and decorative markers such as `▌`, `◈`, `◆`, `★`, `⚝`, and `〓`.
+   Evaluate the remainder independently. Keep it only when it is a formal term.
+   Final output must contain no entry beginning with an ASCII digit. Reject
+   bare numbers, versions, dates, counters, numeric ranges, and ambiguous cases
+   rather than retaining or guessing them.
+3. **Recover explicit canonical names.** Do not lose a character, NPC, location,
+   item, or other formal name merely because its occurrences have structural
+   wrappers. Thus `1 重云`, `文件:长次.png`, and `1 鹿野院平藏` preserve
+   `重云`, `长次`, and `鹿野院平藏`. Recovery must be directly supported by raw
+   text and never inferred from masked or incomplete content.
+4. **Split boundaries before deletion.** Treat whitespace and punctuation or
+   symbols as possible boundaries. If they separate independent formal terms,
+   split and judge each component separately; if they merely decorate one
+   unambiguous formal name, remove them and join that name. Never concatenate
+   unrelated fragments. `一心为人 晋升之路` yields `一心为人` and `晋升之路`;
+   `「七圣召唤」热斗模式：自行巧局·第三期` yields `七圣召唤`, `热斗模式`,
+   and `自行巧局`.
+5. **Normalize presentation variants.** Remove file namespaces/extensions,
+   subpage routes, gallery years, and suffixes such as `图鉴`, `一览`, `攻略`,
+   `专题`, or `页面` only when a clear formal base remains. Normalize non-
+   intrinsic trailing numbers, volumes, acts, issues, and phases: variants of
+   `鹮巷物语一` become `鹮巷物语`; `龙裔的亲王斯库拉1` becomes
+   `龙裔的亲王斯库拉`; and `鲸天之章第一幕` becomes `鲸天之章`.
+6. **Reject corrupted and meta content.** Reject masked `█` strings, malformed
+   fragments, bilingual joke mashups such as `バーバラいっくよ～芭芭拉冲呀`
+   and `いっしょうどうていしんくん一生童贞真君`, and wiki/test/implementation
+   metadata such as `CSS嵌套测试`, `htmltable测试`, `table测试`, and
+   `WIKI大事记`. Reject every candidate beginning with ASCII `A`-`Z` or `a`-`z`;
+   do not strip the English prefix unless the Chinese term has independent raw
+   support.
+7. **Remove all forbidden characters.** Final filtered terms must contain no
+   Unicode `P*` punctuation, whitespace, or any of `+`, `<`, `>`, `=`, `～`, `~`,
+   `→`, `▶`, and `◆`. This includes dots, colons, brackets, quotes, commas, hyphens,
+   underscores, `#`, `&`, middle dots, ellipses, bullets, dashes, exclamation
+   marks, and question marks. Apply rule 4 before removal so unrelated text is
+   not glued together.
+8. **Prune descriptive supersets globally.** After collecting formal candidates,
+   compare the complete list for substring containment. If a formal term occurs
+   contiguously inside a longer candidate and removing that term leaves only
+   ordinary descriptive, action, state, UI, dialogue, media, or metadata words,
+   reject the longer candidate and keep the formal term. Apply this even when
+   the longer string is grammatical or resembles a label. For example, from
+   `奥黛塔`, `奥黛塔入队动作`, `奥黛塔站立动作`, and `奥黛塔语音`, preserve
+   only `奥黛塔`. Common removable remainders include words such as `入队`,
+   `站立`, `动作`, `语音`, `对话`, `剧情`, `演示`, `展示`, `介绍`, and similar
+   ordinary descriptors. Do not remove a longer candidate when its remainder
+   creates a separately established canonical proper name rather than a merely
+   descriptive extension.
+9. **Canonicalize and deduplicate.** Prefer canonical Simplified Chinese, never
+   translate, romanize, invent aliases, or complete missing text. Emit one term
+   per line, deduplicate, apply rule 8 across the merged global list, and
+   ordinal-sort.
+10. **Validate hard invariants.** Reject the output if any entry is blank,
+   duplicated, contains whitespace, begins with an ASCII letter or digit,
+   contains `█`, Unicode `P*`, or a forbidden symbol, or retains a structural
+   prefix. Confirm that no descriptive superset prohibited by rule 8 remains.
+   Every pronunciation-override key must occur exactly in the final list.
 
 ## Ambiguous cases
 
