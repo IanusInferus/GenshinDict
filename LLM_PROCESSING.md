@@ -88,6 +88,8 @@ such as `1.1.10` can become incorrectly glued to a valid name.
    covered by the objective above. Reject navigation, headings, update-note
    scaffolding, chronology, prose, instructions, recommendations, editorial
    text, generic labels, and mission-like quotations with no stable formal term.
+   Reject every candidate that consists of exactly one Han character, even when
+   that character is a recognizable abbreviation, element, surname, or label.
    Examples to reject include `1年前～半年前`, `一 全新角色`, `三 全新活动`,
    `奴家是猫，名字叫寝子`, and `“瑶瑶”无期`.
 2. **Remove structural prefixes before punctuation.** Strip complete outline,
@@ -148,7 +150,8 @@ such as `1.1.10` can become incorrectly glued to a valid name.
 10. **Validate hard invariants.** Reject the output if any entry is blank,
    duplicated, contains whitespace, begins with an ASCII letter or digit,
    contains `█`, Unicode `P*`, or a forbidden symbol, or retains a structural
-   prefix. Confirm that no descriptive superset prohibited by rule 8 remains.
+   prefix. Reject any entry consisting of exactly one Han character. Confirm
+   that no descriptive superset prohibited by rule 8 remains.
    Every pronunciation-override key must occur as a contiguous substring of at
    least one final term. It does not need to be a standalone final term.
 
@@ -182,6 +185,7 @@ Write `dist/filtered-words.txt` as UTF-8 plain text:
   categories, confidence scores, Pinyin, or weights;
 - no empty lines, leading/trailing whitespace, section-number prefixes, file
   extensions, or MediaWiki namespaces;
+- no entry consisting of exactly one Han character;
 - no duplicate lines;
 - stable ordinal sorting is recommended but not required.
 
