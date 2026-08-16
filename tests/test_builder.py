@@ -276,6 +276,7 @@ def test_generate_uses_filtered_words_without_semantic_cleanup(tmp_path: Path):
         "纳西妲",
         "角色图鉴",
     ]
+    assert (tmp_path / "ChsPinyinEUDPv1.lex").read_bytes().startswith(b"mschxudp")
     assert "CC BY-NC-SA 4.0" in (tmp_path / "DATA-LICENSE.txt").read_text(
         encoding="utf-8"
     )

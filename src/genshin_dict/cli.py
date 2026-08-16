@@ -144,7 +144,7 @@ def generate_phase(args: argparse.Namespace) -> int:
     write_wordlist(ordered, args.output / "genshin-words.txt")
     write_microsoft_source(ordered, args.output / "genshin-microsoft-pinyin-source.txt")
     write_microsoft_dat(
-        ordered, args.output / "genshin-microsoft-pinyin.dat", overrides
+        ordered, args.output / "ChsPinyinEUDPv1.lex", overrides
     )
     write_fcitx(
         ordered,
