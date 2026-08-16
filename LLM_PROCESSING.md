@@ -88,6 +88,14 @@ such as `1.1.10` can become incorrectly glued to a valid name.
    covered by the objective above. Reject navigation, headings, update-note
    scaffolding, chronology, prose, instructions, recommendations, editorial
    text, generic labels, and mission-like quotations with no stable formal term.
+   Reject promotional or video-style headlines, especially clickbait sentences
+   made of multiple exclamations, reviews, recommendations, pull advice, or
+   skill commentary. For example, reject the complete sentence
+   `【原神】全游戏最可爱萝莉！可莉！试玩评测！技能解析！不抽血亏！大招自动攻击！`.
+   Do not turn such a sentence into candidates such as `全游戏最可爱萝莉`,
+   `试玩评测`, `技能解析`, `不抽血亏`, or `大招自动攻击` merely by splitting
+   punctuation. A formal name appearing inside it, such as `可莉`, may be kept
+   only when that exact name has independent support elsewhere in the raw input.
    Reject every candidate that consists of exactly one Han character, even when
    that character is a recognizable abbreviation, element, surname, or label.
    Examples to reject include `1年前～半年前`, `一 全新角色`, `三 全新活动`,
