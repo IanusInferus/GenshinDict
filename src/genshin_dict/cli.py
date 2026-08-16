@@ -82,6 +82,10 @@ def load_pronunciation_overrides(path: Path) -> dict[str, str]:
         pronunciation = "'".join(pronunciation.strip().lower().replace("'", " ").split())
         if not phrase.strip() or not re.fullmatch(r"[a-z]+(?:'[a-z]+)*", pronunciation):
             raise TraversalError(f"Invalid pronunciation override at {path}:{line_number}")
+        if len(pronunciation.split("'")) != len(phrase.strip()):
+            raise TraversalError(
+                f"Pronunciation syllable count does not match phrase at {path}:{line_number}"
+            )
         overrides[phrase.strip()] = pronunciation
     return overrides
 
@@ -125,11 +129,13 @@ def generate_phase(args: argparse.Namespace) -> int:
     }
     overrides_path = args.pronunciation_overrides or args.output / "pronunciation-overrides.txt"
     overrides = load_pronunciation_overrides(overrides_path)
-    unknown_overrides = sorted(set(overrides) - phrases)
-    if unknown_overrides:
-        sample = ", ".join(unknown_overrides[:5])
+    unmatched_overrides = sorted(
+        key for key in overrides if not any(key in phrase for phrase in phrases)
+    )
+    if unmatched_overrides:
+        sample = ", ".join(unmatched_overrides[:5])
         raise TraversalError(
-            f"Pronunciation overrides are not present in the filtered list: {sample}"
+            f"Pronunciation overrides do not match any filtered word: {sample}"
         )
     ordered = sorted(phrases, key=lambda item: (len(item), item))
     if not ordered:

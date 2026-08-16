@@ -149,7 +149,8 @@ such as `1.1.10` can become incorrectly glued to a valid name.
    duplicated, contains whitespace, begins with an ASCII letter or digit,
    contains `█`, Unicode `P*`, or a forbidden symbol, or retains a structural
    prefix. Confirm that no descriptive superset prohibited by rule 8 remains.
-   Every pronunciation-override key must occur exactly in the final list.
+   Every pronunciation-override key must occur as a contiguous substring of at
+   least one final term. It does not need to be a standalone final term.
 
 ## Ambiguous cases
 
@@ -210,8 +211,12 @@ complete tone-free Pinyin with apostrophes between every syllable:
 
 Rules:
 
-- the phrase must occur exactly in `filtered-words.txt`;
+- the phrase must occur as a contiguous substring of at least one term in
+  `filtered-words.txt`, but does not need to occur as a standalone term;
+- generation applies its pronunciation as a substring rule to every retained
+  term that contains it;
 - include full-phrase Pinyin, not merely the ambiguous character's syllable;
+- provide exactly one syllable per character in the override phrase;
 - use lowercase ASCII letters, `v` for `ü`, and apostrophes as separators;
 - do not include tone marks, tone numbers, explanations, confidence, Markdown,
   or inline comments;

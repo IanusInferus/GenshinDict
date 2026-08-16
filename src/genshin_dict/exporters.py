@@ -32,9 +32,32 @@ or Bilibili.
 
 
 def pinyin_for(phrase: str, overrides: dict[str, str] | None = None) -> str:
-    if overrides and phrase in overrides:
-        return overrides[phrase]
-    return "'".join(lazy_pinyin(phrase, style=Style.NORMAL, errors="ignore"))
+    syllables = lazy_pinyin(
+        phrase,
+        style=Style.NORMAL,
+        errors=lambda unknown: list(unknown),
+    )
+    if not overrides:
+        return "'".join(syllables)
+
+    occupied = [False] * len(phrase)
+    # Prefer the most specific rule when override keys overlap.
+    for key, pronunciation in sorted(
+        overrides.items(), key=lambda item: (-len(item[0]), item[0])
+    ):
+        replacement = pronunciation.split("'")
+        if len(replacement) != len(key):
+            raise ValueError(
+                f"Pronunciation override syllable count does not match phrase: {key}"
+            )
+        start = 0
+        while (index := phrase.find(key, start)) != -1:
+            end = index + len(key)
+            if not any(occupied[index:end]):
+                syllables[index:end] = replacement
+                occupied[index:end] = [True] * len(key)
+            start = index + 1
+    return "'".join(syllables)
 
 
 def write_wordlist(phrases: list[str], path: Path) -> None:

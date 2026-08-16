@@ -198,6 +198,13 @@ def test_pronunciation_override(tmp_path: Path):
     overrides = load_pronunciation_overrides(path)
     assert overrides == {"重云": "chong'yun"}
     assert pinyin_for("重云", overrides) == "chong'yun"
+    assert pinyin_for("重云的决心", overrides) == "chong'yun'de'jue'xin"
+    assert pinyin_for("重云重云", overrides) == "chong'yun'chong'yun"
+
+
+def test_longest_pronunciation_override_wins():
+    overrides = {"重云": "chong'yun", "小重云": "xiao'chong'yun"}
+    assert pinyin_for("小重云登场", overrides) == "xiao'chong'yun'deng'chang"
 
 
 def test_generate_uses_filtered_words_without_semantic_cleanup(tmp_path: Path):
@@ -221,7 +228,7 @@ def test_generate_uses_filtered_words_without_semantic_cleanup(tmp_path: Path):
     )
 
 
-def test_generate_rejects_override_for_unapproved_word(tmp_path: Path):
+def test_generate_rejects_override_that_matches_no_word(tmp_path: Path):
     words = tmp_path / "filtered-words.txt"
     overrides = tmp_path / "overrides.txt"
     words.write_text("纳西妲\n", encoding="utf-8")
@@ -232,8 +239,24 @@ def test_generate_rejects_override_for_unapproved_word(tmp_path: Path):
         weight=100,
         pronunciation_overrides=overrides,
     )
-    with pytest.raises(TraversalError, match="not present in the filtered list"):
+    with pytest.raises(TraversalError, match="do not match any filtered word"):
         generate_phase(args)
+
+
+def test_generate_accepts_substring_only_override(tmp_path: Path):
+    words = tmp_path / "filtered-words.txt"
+    overrides = tmp_path / "overrides.txt"
+    words.write_text("纳西妲\n", encoding="utf-8")
+    overrides.write_text("西妲\txi'da\n", encoding="utf-8")
+    args = Namespace(
+        words=words,
+        output=tmp_path,
+        weight=100,
+        pronunciation_overrides=overrides,
+    )
+    assert generate_phase(args) == 1
+    output = (tmp_path / "genshin-fcitx5-android.txt").read_text(encoding="utf-8")
+    assert "纳西妲 na'xi'da 100" in output
 
 
 def test_exports(tmp_path: Path):
