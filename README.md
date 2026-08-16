@@ -189,8 +189,10 @@ python -m genshin_dict.cli generate --output my-dist `
 ### 微软拼音
 
 在 Windows 的微软拼音设置中打开“用户自定义短语”，导入
-`dist/genshin-microsoft-pinyin.dat`。不要导入 `-source.txt`；它只是便于人工检查的
+`dist/genshin-microsoft-pinyin.dat`，但导入速度非常慢。不要导入 `-source.txt`；它只是便于人工检查的
 中间文件。
+
+或者，使用 `dist/genshin-microsoft-pinyin.dat` 替换 `C:\Users\<用户名>\AppData\Roaming\Microsoft\InputMethod\Chs\ChsPinyinEUDPv1.lex`，如果已有其他自定义词条，请自行备份。替换前切换到其他输入法，避免文件锁定。如果需要清除词库，删除该文件即可。
 
 ### Android 小企鹅输入法
 
