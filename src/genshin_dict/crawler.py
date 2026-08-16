@@ -240,6 +240,8 @@ def crawl(
     queue = deque(dict.fromkeys(queue))
     queued = set(queue)
     successful_pages = 0
+    attempted_pages = 0
+    failed_pages = 0
     opener = build_opener(HTTPCookieProcessor(CookieJar()))
     interrupted = False
     active_url: str | None = None
@@ -253,6 +255,7 @@ def crawl(
             branch_unrestricted = url in unrestricted
             unrestricted.discard(url)
             active_url = url
+            attempted_pages += 1
             request = Request(url, headers=_HEADERS)
             html = None
             last_error: Exception | None = None
@@ -268,6 +271,7 @@ def crawl(
             if html is None:
                 exc = last_error or RuntimeError("unknown request failure")
                 print(f"warning: skipped {url}: {exc}")
+                failed_pages += 1
                 seen.add(url)
                 active_url = None
                 continue
@@ -348,9 +352,11 @@ def crawl(
             print(f"saved page cache to {cache_path}")
     if interrupted:
         raise TraversalInterrupted(raw_words)
-    if successful_pages == 0:
+    if attempted_pages > 0 and successful_pages == 0:
         raise TraversalError(
             "Could not read the start page. Check the network connection or retry later; "
             "the site may be temporarily limiting access."
         )
+    if not queue and failed_pages == 0:
+        print("all pages are fetched")
     return raw_words
