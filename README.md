@@ -1,0 +1,210 @@
+# 原神输入法词库
+
+从[哔哩哔哩游戏《原神》WIKI](https://wiki.biligame.com/ys/%E9%A6%96%E9%A1%B5)
+获取候选词条，经外部大语言模型筛选后，生成微软拼音和 Android 小企鹅输入法
+（Fcitx5 for Android）词库。
+
+整个流程分为三个独立阶段：
+
+```text
+WIKI → raw-words.txt → 外部 LLM → filtered-words.txt → 最终输入法词库
+```
+
+语义判断由外部 LLM 完成。程序只负责获取原始数据、保存进度，以及将批准后的词条
+转换为目标格式。
+
+## 环境准备
+
+需要 Python 3.10 或更高版本。在项目目录中执行：
+
+```powershell
+python -m venv .venv
+.venv\Scripts\pip install -e .
+```
+
+下文可以使用 `.venv\Scripts\genshin-dict` 代替
+`python -m genshin_dict.cli`。
+
+## 第一步：获取原始词条
+
+```powershell
+python -m genshin_dict.cli fetch --max-pages 30000
+```
+
+默认输出：
+
+- `dist/raw-words.txt`：UTF-8 原始候选词条，每行一条，尚未进行语义筛选。
+- `dist/page-cache.json`：继续执行所需的已访问页面、待访问页面和已收集词条。
+- `dist/DATA-LICENSE.txt`：获取数据的来源、CC BY-NC-SA 4.0 条款及修改说明。
+
+程序只在以下时机保存缓存：
+
+- 正常结束；
+- 发生异常；
+- 用户按下 Ctrl+C。
+
+Ctrl+C 后，程序会保存缓存并写出当前的 `raw-words.txt`。再次运行相同命令会自动从
+缓存继续：
+
+```powershell
+python -m genshin_dict.cli fetch --max-pages 30000
+```
+
+`--max-pages` 表示缓存中累计访问页面的上限。例如缓存已有 2,000 页，再以
+`--max-pages 30000` 继续时，最多再处理到累计 30,000 页。
+
+常用选项：
+
+```powershell
+# 忽略已有缓存并执行完整的重新获取
+python -m genshin_dict.cli fetch --max-pages 30000 --fresh
+
+# 增量刷新：已知页面只重新获取首页以下 4 层，新发现的分支不受层数限制
+python -m genshin_dict.cli fetch --max-pages 30000 --fresh 4
+
+# 调整请求间隔，单位为秒
+python -m genshin_dict.cli fetch --max-pages 30000 --delay 0.3
+
+# 指定输出目录和缓存文件
+python -m genshin_dict.cli fetch --output my-dist --cache my-cache.json
+```
+
+`--fresh N` 需要已有的 `page-cache.json`，缓存中的页面被视为“已知页面”。首页深度为
+0，首页直接链接的页面深度为 1。程序只重新获取深度不超过 N 的已知页面；如果在这些
+页面中发现缓存里不存在的新 URL，该新页面及从它继续发现的整个分支均不受 N 限制。
+原缓存中的词条会保留，新旧结果合并写回。`--fresh` 不带数字时则完全忽略旧缓存，
+从空状态重新获取所有可达页面。
+
+## 第二步：使用外部 LLM 筛选
+
+本阶段不由程序调用任何模型或 API。使用任意大语言模型读取以下文件：
+
+- `dist/raw-words.txt`：待处理输入；
+- `LLM_PROCESSING.md`：完整筛选、规范化和输出规则；
+
+要求模型生成两个结果文件：
+
+```text
+dist/filtered-words.txt
+dist/pronunciation-overrides.txt
+```
+
+`filtered-words.txt` 必须使用 UTF-8 编码，并满足：
+
+- 每行一个最终批准的词条；
+- 不含 Markdown 代码块、项目符号、编号或标题；
+- 不含解释、分类、置信度、拼音或权重；
+- 不含空行、重复项、文件扩展名或 MediaWiki 命名空间。
+
+`pronunciation-overrides.txt` 也是 UTF-8 文本，但必须是稀疏的例外清单。模型只应输出
+存在多音字、专名特殊读音，且通用拼音库可能选错读音的完整词条。不得为所有词条生成
+拼音。如果没有需要覆盖的词条，仍应创建一个空文件。
+
+原始文件较大，应采用确定性的连续分批处理。每一批都应向模型提供完整的
+[LLM_PROCESSING.md](LLM_PROCESSING.md)，而不能只提供简短提示。合并各批结果后，再让
+模型执行一次全局复核，用于跨批次去重、统一别名和拼写、移除通用栏目及检查残缺标点。
+
+推荐给模型的简短任务入口如下；具体判断必须以 `LLM_PROCESSING.md` 为准：
+
+```text
+Read LLM_PROCESSING.md and follow its complete contract. Process the supplied
+contiguous batch from raw-words.txt. Return only approved dictionary entries,
+one per line, without Markdown or explanations.
+```
+
+不要让模型在同一输出中同时提供解释和可用词表。如需审查报告，应要求模型另行生成，
+不能混入 `filtered-words.txt`。
+
+## 第三步：生成输入法词库
+
+准备好 `dist/filtered-words.txt` 和 `dist/pronunciation-overrides.txt` 后执行：
+
+```powershell
+python -m genshin_dict.cli generate
+```
+
+生成阶段不会再次判断词条含义或修改批准后的内容，只会：
+
+1. 忽略空行和以 `#` 开头的注释行；
+2. 去除完全相同的重复行；
+3. 按词条长度和文本顺序排序；
+4. 生成拼音并应用人工读音覆盖；
+5. 写出目标格式。
+
+默认输出：
+
+- `dist/genshin-words.txt`：UTF-8 最终标准词条清单；
+- `dist/genshin-microsoft-pinyin.txt`：UTF-16，每行一个词条；
+- `dist/genshin-fcitx5-android.txt`：UTF-8 libime 文本词库，格式为
+  `词条 全'拼 权重`。
+- `dist/DATA-LICENSE.txt`：随词库分发的数据许可及署名说明。
+
+常用选项：
+
+```powershell
+# 使用其他已筛选词表
+python -m genshin_dict.cli generate --words reviewed-words.txt
+
+# 调整 Fcitx 候选词权重
+python -m genshin_dict.cli generate --weight 200
+
+# 指定输出目录和读音覆盖文件
+python -m genshin_dict.cli generate --output my-dist `
+  --pronunciation-overrides my-pronunciations.txt
+```
+
+## LLM 读音覆盖
+
+程序默认使用 `pypinyin` 生成无声调全拼。外部 LLM 只为多音字、专有名词特殊读音或
+通用拼音库可能读错的词条生成 `dist/pronunciation-overrides.txt`。该文件在第三阶段
+使用，不参与词条筛选。
+
+格式为 `词条<Tab>全拼`，两列之间必须使用真正的 Tab 字符：
+
+```text
+重云<Tab>chong'yun
+```
+
+文件中的实际内容应类似：
+
+```text
+重云	chong'yun
+```
+
+拼音音节可以使用空格或英文单引号分隔；程序会统一转换为英文单引号。覆盖采用完整
+词条精确匹配，不会自动作用于包含该词的更长词条。模型应输出完整词条的全部拼音，
+而不只是多音字对应的一个音节。
+
+人工复核或修改 LLM 的读音覆盖后，无需重新获取页面，只需再次执行 `generate`。
+
+## 导入词库
+
+### 微软拼音
+
+在 Windows 的微软拼音设置中打开“自定义短语”，导入
+`dist/genshin-microsoft-pinyin.txt`。
+
+### Android 小企鹅输入法
+
+在 Android 上使用小企鹅输入法打开 `dist/genshin-fcitx5-android.txt`，或者在应用的
+“拼音词库”设置中选择该文件。应用会将 libime 文本格式转换为内部词库。
+
+## 文件职责
+
+| 文件 | 维护者 | 用途 |
+| --- | --- | --- |
+| `dist/raw-words.txt` | 获取程序 | 未经语义处理的模型输入 |
+| `dist/page-cache.json` | 获取程序 | 中断后继续执行 |
+| `LLM_PROCESSING.md` | 项目维护者 | LLM 的完整处理契约 |
+| `dist/filtered-words.txt` | 外部 LLM/审核者 | 最终批准的生成输入 |
+| `dist/pronunciation-overrides.txt` | 外部 LLM/审核者 | 稀疏的多音字及特殊读音覆盖 |
+| `dist/genshin-words.txt` | 生成程序 | 标准最终词表 |
+| `dist/genshin-microsoft-pinyin.txt` | 生成程序 | 微软拼音导入文件 |
+| `dist/genshin-fcitx5-android.txt` | 生成程序 | Fcitx5 Android 导入文件 |
+| `dist/DATA-LICENSE.txt` | 获取/生成程序 | 数据来源及 CC BY-NC-SA 4.0 说明 |
+
+## 数据来源与许可
+
+项目程序代码采用 [BSD 3-Clause License](LICENSE)。原神 WIKI 声明其内容采用
+CC BY-NC-SA 4.0 协议。重新分发获取或生成的数据时，请同时分发
+`DATA-LICENSE.txt`，保留数据来源署名，并采用兼容的非商业性相同方式共享许可。

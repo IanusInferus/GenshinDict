@@ -1,0 +1,191 @@
+from argparse import Namespace
+from collections import deque
+from http.client import RemoteDisconnected
+from pathlib import Path
+
+import pytest
+
+from genshin_dict.crawler import (
+    TraversalError,
+    TraversalInterrupted,
+    WikiParser,
+    _article_url,
+    _load_cache,
+    _save_cache,
+    crawl,
+)
+from genshin_dict.cli import generate_phase, load_pronunciation_overrides
+from genshin_dict.exporters import (
+    pinyin_for,
+    write_data_license_note,
+    write_fcitx,
+    write_microsoft,
+)
+
+
+def test_parser_collects_links():
+    parser = WikiParser()
+    parser.feed('<a href="/ys/纳西妲">纳西妲</a>')
+    assert parser.links == [("/ys/纳西妲", "纳西妲")]
+
+
+def test_raw_unicode_url_is_percent_encoded():
+    url = _article_url("https://wiki.biligame.com/ys/%E9%A6%96%E9%A1%B5", "/ys/纳西妲")
+    assert url == "https://wiki.biligame.com/ys/%E7%BA%B3%E8%A5%BF%E5%A6%B2"
+    assert url.isascii()
+
+
+def test_page_cache(tmp_path: Path):
+    cache_path = tmp_path / "page-cache.json"
+    queue = deque(["https://wiki.biligame.com/ys/B"])
+    seen = {"https://wiki.biligame.com/ys/A"}
+    phrases = {"纳西妲"}
+    _save_cache(cache_path, "https://wiki.biligame.com/ys/start", queue, seen, phrases)
+    loaded = _load_cache(cache_path, "https://wiki.biligame.com/ys/start")
+    assert loaded == (queue, seen, phrases)
+
+
+def test_interruption_saves_and_returns_partial_phrases(tmp_path: Path, monkeypatch):
+    cache_path = tmp_path / "page-cache.json"
+    start_url = "https://wiki.biligame.com/ys/start"
+    _save_cache(cache_path, start_url, deque([start_url]), set(), {"纳西妲"})
+
+    class InterruptingOpener:
+        def open(self, request, timeout):
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr("genshin_dict.crawler.build_opener", lambda *args: InterruptingOpener())
+    with pytest.raises(TraversalInterrupted) as caught:
+        crawl(start_url, cache_path=cache_path)
+    assert caught.value.raw_words == {"纳西妲"}
+    assert _load_cache(cache_path, start_url)[2] == {"纳西妲"}
+
+
+def test_remote_disconnect_is_retried(tmp_path: Path, monkeypatch):
+    start_url = "https://wiki.biligame.com/ys/start"
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return '<a href="/ys/纳西妲">纳西妲</a>'.encode()
+
+    class FlakyOpener:
+        attempts = 0
+
+        def open(self, request, timeout):
+            self.attempts += 1
+            if self.attempts < 3:
+                raise RemoteDisconnected("test disconnect")
+            return Response()
+
+    opener = FlakyOpener()
+    monkeypatch.setattr("genshin_dict.crawler.build_opener", lambda *args: opener)
+    monkeypatch.setattr("genshin_dict.crawler.time.sleep", lambda seconds: None)
+    raw_words = crawl(start_url, max_pages=1, cache_path=tmp_path / "cache.json")
+    assert opener.attempts == 3
+    assert "纳西妲" in raw_words
+
+
+def test_bounded_fresh_limits_known_pages_but_not_new_branches(tmp_path: Path, monkeypatch):
+    start = "https://wiki.biligame.com/ys/start"
+    known_a = "https://wiki.biligame.com/ys/A"
+    known_b = "https://wiki.biligame.com/ys/B"
+    known_c = "https://wiki.biligame.com/ys/C"
+    new_page = "https://wiki.biligame.com/ys/N"
+    cache = tmp_path / "cache.json"
+    _save_cache(cache, start, deque(), {start, known_a, known_b, known_c}, {"旧词"})
+    pages = {
+        start: '<a href="/ys/A">A页</a>',
+        known_a: '<a href="/ys/B">B页</a><a href="/ys/N">新页</a>',
+        new_page: '<a href="/ys/C">新分支内的旧页</a>',
+        known_c: '<a href="/ys/终点">终点</a>',
+        "https://wiki.biligame.com/ys/%E7%BB%88%E7%82%B9": "",
+    }
+
+    class Response:
+        def __init__(self, html):
+            self.html = html
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return self.html.encode()
+
+    class RecordingOpener:
+        requested = []
+
+        def open(self, request, timeout):
+            self.requested.append(request.full_url)
+            return Response(pages[request.full_url])
+
+    opener = RecordingOpener()
+    monkeypatch.setattr("genshin_dict.crawler.build_opener", lambda *args: opener)
+    crawl(start, max_pages=10, cache_path=cache, fresh=True, fresh_depth=1)
+    assert known_b not in opener.requested
+    assert opener.requested[:4] == [start, known_a, new_page, known_c]
+
+
+def test_pronunciation_override(tmp_path: Path):
+    path = tmp_path / "pronunciation-overrides.txt"
+    path.write_text("# comment\n重云\tchong yun\n", encoding="utf-8")
+    overrides = load_pronunciation_overrides(path)
+    assert overrides == {"重云": "chong'yun"}
+    assert pinyin_for("重云", overrides) == "chong'yun"
+
+
+def test_generate_uses_filtered_words_without_semantic_cleanup(tmp_path: Path):
+    words = tmp_path / "filtered-words.txt"
+    overrides = tmp_path / "overrides.txt"
+    words.write_text("角色图鉴\n纳西妲\n纳西妲\n", encoding="utf-8")
+    overrides.write_text("", encoding="utf-8")
+    args = Namespace(
+        words=words,
+        output=tmp_path,
+        weight=100,
+        pronunciation_overrides=overrides,
+    )
+    assert generate_phase(args) == 2
+    assert (tmp_path / "genshin-words.txt").read_text(encoding="utf-8").splitlines() == [
+        "纳西妲",
+        "角色图鉴",
+    ]
+    assert "CC BY-NC-SA 4.0" in (tmp_path / "DATA-LICENSE.txt").read_text(
+        encoding="utf-8"
+    )
+
+
+def test_generate_rejects_override_for_unapproved_word(tmp_path: Path):
+    words = tmp_path / "filtered-words.txt"
+    overrides = tmp_path / "overrides.txt"
+    words.write_text("纳西妲\n", encoding="utf-8")
+    overrides.write_text("重云\tchong'yun\n", encoding="utf-8")
+    args = Namespace(
+        words=words,
+        output=tmp_path,
+        weight=100,
+        pronunciation_overrides=overrides,
+    )
+    with pytest.raises(TraversalError, match="not present in the filtered list"):
+        generate_phase(args)
+
+
+def test_exports(tmp_path: Path):
+    assert pinyin_for("纳西妲") == "na'xi'da"
+    fcitx = tmp_path / "fcitx.txt"
+    ms = tmp_path / "ms.txt"
+    write_fcitx(["纳西妲"], fcitx)
+    write_microsoft(["纳西妲"], ms)
+    assert fcitx.read_text(encoding="utf-8") == "纳西妲 na'xi'da 100\n"
+    assert ms.read_text(encoding="utf-16").splitlines() == ["纳西妲"]
+    note = write_data_license_note(tmp_path)
+    assert "CC BY-NC-SA 4.0" in note.read_text(encoding="utf-8")
+    assert "BSD 3-Clause" in note.read_text(encoding="utf-8")

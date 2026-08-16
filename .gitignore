@@ -1,0 +1,12 @@
+.venv/
+dist/
+*.egg-info/
+__pycache__/
+.pytest_cache/
+.test-tmp/
+dist-smoke/
+dist-check/
+dist-phase-test/
+dist-process-test/
+dist-generate-test/
+dist-license-test/

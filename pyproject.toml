@@ -1,0 +1,24 @@
+[project]
+name = "genshin-dict"
+version = "0.1.0"
+description = "Build Genshin Impact dictionaries for Microsoft Pinyin and Fcitx5 Android"
+readme = "README.md"
+license = "BSD-3-Clause"
+requires-python = ">=3.10"
+dependencies = ["pypinyin>=0.53,<1"]
+classifiers = [
+    "License :: OSI Approved :: BSD License",
+    "Programming Language :: Python :: 3",
+]
+
+[project.scripts]
+genshin-dict = "genshin_dict.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
