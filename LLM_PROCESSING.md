@@ -1,7 +1,8 @@
 # LLM processing contract
 
 The semantic filtering stage is intentionally performed outside the program so
-that any capable LLM, interface, or human-review workflow can be used.
+that any capable LLM, interface, or human-review workflow can be used. A
+deterministic preparation command removes mechanical noise before this stage.
 
 ## Observed input profile
 
@@ -32,9 +33,20 @@ the semantic criteria below.
 
 ## Inputs
 
-Read this UTF-8 file:
+First run:
 
-- `dist/raw-words.txt`: one raw wiki article title or link label per line;
+```powershell
+python -m genshin_dict.cli prepare
+```
+
+Then read this UTF-8 file:
+
+- `dist/prepared-words.txt`: one mechanically cleaned candidate per line.
+
+`dist/raw-words.txt` remains the source of truth, but it is not the normal LLM
+input. The preparation step removes deterministic prefixes and obvious invalid
+data only. Apply every rule in this contract again during semantic review;
+never assume that prepared candidates are automatically valid.
 
 ## Objective
 
@@ -102,8 +114,13 @@ such as `1.1.10` can become incorrectly glued to a valid name.
    `奴家是猫，名字叫寝子`, and `“瑶瑶”无期`.
 2. **Remove structural prefixes before punctuation.** Strip complete outline,
    table, gallery, and section prefixes such as `1 `, `1.1.10`, `4&5.`, and
-   glued variants such as `100侦察骑士`. Also strip leading Roman numerals
-   `Ⅰ`-`Ⅵ` and decorative markers such as `▌`, `◈`, `◆`, `★`, `⚝`, and `〓`.
+   glued variants such as `100侦察骑士`. Strip Chinese-number outline prefixes
+   matching `[一二三四五六七八九十]+[.·、]`, such as `一.`, `二·`, and `十二、`, only
+   when the separator is present. Also strip full-width parenthesized outline
+   prefixes matching `（\d）` or `（[一二三四五六七八九十]+）[.、]`, such as
+   `（3）`, `（十二）.`, and `（九）、`. Also strip leading Roman numerals
+   `Ⅰ`-`Ⅵ` and decorative markers such as `▌`, `◈`, `◆`, `★`, `⚝`, `〓`,
+   `▶`, `+`, `-`, `=`, and `●`.
    Evaluate the remainder independently. Keep it only when it is a formal term.
    Final output must contain no entry beginning with an ASCII digit. Reject
    bare numbers, versions, dates, counters, numeric ranges, and ambiguous cases
@@ -130,7 +147,10 @@ such as `1.1.10` can become incorrectly glued to a valid name.
    fragments, bilingual joke mashups such as `バーバラいっくよ～芭芭拉冲呀`
    and `いっしょうどうていしんくん一生童贞真君`, and wiki/test/implementation
    metadata such as `CSS嵌套测试`, `htmltable测试`, `table测试`, and
-   `WIKI大事记`. Reject every candidate beginning with ASCII `A`-`Z` or `a`-`z`;
+   `WIKI大事记`. Reject complete `Data:` namespace records and every fragment
+   derived from them, including `Data:Avatar.json`, `Data:Map//稻妻.json`, and
+   `Data:Map/point/100ia3kjjb`. Reject bracketed numeric indices such as `[102]`.
+   Reject every candidate beginning with ASCII `A`-`Z` or `a`-`z`;
    do not strip the English prefix unless the Chinese term has independent raw
    support.
 7. **Remove all forbidden characters.** Final filtered terms must contain no
@@ -243,7 +263,7 @@ from Genshin usage.
 
 The file is large enough that it should be processed in deterministic batches.
 For every batch, provide this entire contract and a fixed contiguous range from
-`raw-words.txt`. Save contract-compliant filtered words and sparse pronunciation
+`prepared-words.txt`. Save contract-compliant filtered words and sparse pronunciation
 override candidates separately. Then merge the batch outputs and run a separate
 final LLM review to:
 

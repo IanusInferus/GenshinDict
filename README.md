@@ -10,14 +10,14 @@
 获取候选词条，经外部大语言模型筛选后，生成微软拼音和 Android 小企鹅输入法
 （Fcitx5 for Android）词库。
 
-整个流程分为三个独立阶段：
+整个流程分为四个独立阶段：
 
 ```text
-WIKI → raw-words.txt → 外部 LLM → filtered-words.txt → 最终输入法词库
+WIKI → raw-words.txt → prepared-words.txt → 外部 LLM → filtered-words.txt → 最终输入法词库
 ```
 
-语义判断由外部 LLM 完成。程序只负责获取原始数据、保存进度，以及将批准后的词条
-转换为目标格式。
+语义判断由外部 LLM 完成。程序负责获取原始数据、保存进度、执行可确定的预处理，
+以及将批准后的词条转换为目标格式。
 
 ## 环境准备
 
@@ -84,11 +84,43 @@ python -m genshin_dict.cli fetch --output my-dist --cache my-cache.json
 原缓存中的词条会保留，新旧结果合并写回。`--fresh` 不带数字时则完全忽略旧缓存，
 从空状态重新获取所有可达页面。
 
-## 第二步：使用外部 LLM 筛选
+## 第二步：预处理 LLM 输入
+
+页面获取完成后执行：
+
+```powershell
+python -m genshin_dict.cli prepare
+```
+
+该命令读取 `dist/raw-words.txt`，生成 UTF-8 文件
+`dist/prepared-words.txt`。它只执行不需要语义判断的规则，包括：
+
+- 移除数字层级、以 `.`、`·` 或 `、` 结尾的中文数字序号、`Ⅰ`～`Ⅵ`，以及
+  `▌`、`◈`、`◆`、`★`、`⚝`、`〓`、`▶`、
+  `+`、`-`、`=`、`●` 等结构前缀；
+- 移除 `（数字）`，以及后接 `.` 或 `、` 的 `（中文数字）` 序号前缀；
+- 按空白和路径分隔符拆分候选项；
+- 去除文件命名空间和常见媒体扩展名；
+- 排除 URL、`Data:` 数据记录、方括号数字索引、纯数字/日期、遮挡文本、单汉字、
+  英文开头、测试元数据及明显宣传长句；
+- 去重并按文本顺序排序。
+
+它不会判断一个名称是否确属《原神》，也不会擅自处理有歧义的标点边界。此类判断仍由
+外部 LLM 完成。
+
+常用选项：
+
+```powershell
+# 指定原始输入与中间输出
+python -m genshin_dict.cli prepare --words my-raw.txt `
+  --destination my-prepared.txt
+```
+
+## 第三步：使用外部 LLM 筛选
 
 本阶段不由程序调用任何模型或 API。使用任意大语言模型读取以下文件：
 
-- `dist/raw-words.txt`：待处理输入；
+- `dist/prepared-words.txt`：完成确定性预处理后的待审核输入；
 - `LLM_PROCESSING.md`：完整筛选、规范化和输出规则；
 
 要求模型生成两个结果文件：
@@ -117,14 +149,14 @@ dist/pronunciation-overrides.txt
 
 ```text
 Read LLM_PROCESSING.md and follow its complete contract. Process the supplied
-contiguous batch from raw-words.txt. Return only approved dictionary entries,
+contiguous batch from prepared-words.txt. Return only approved dictionary entries,
 one per line, without Markdown or explanations.
 ```
 
 不要让模型在同一输出中同时提供解释和可用词表。如需审查报告，应要求模型另行生成，
 不能混入 `filtered-words.txt`。
 
-## 第三步：生成输入法词库
+## 第四步：生成输入法词库
 
 准备好 `dist/filtered-words.txt` 和 `dist/pronunciation-overrides.txt` 后执行：
 
@@ -210,6 +242,7 @@ python -m genshin_dict.cli generate --output my-dist `
 | 文件 | 维护者 | 用途 |
 | --- | --- | --- |
 | `dist/raw-words.txt` | 获取程序 | 未经语义处理的模型输入 |
+| `dist/prepared-words.txt` | 预处理程序 | 清除机械噪声后的 LLM 输入 |
 | `dist/page-cache.json` | 获取程序 | 中断后继续执行 |
 | `LLM_PROCESSING.md` | 项目维护者 | LLM 的完整处理契约 |
 | `dist/filtered-words.txt` | 外部 LLM/审核者 | 最终批准的生成输入 |

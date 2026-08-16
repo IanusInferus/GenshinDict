@@ -13,6 +13,7 @@ from .exporters import (
     write_microsoft_source,
     write_wordlist,
 )
+from .preprocessor import prepare_words
 
 
 def _add_output_argument(parser: argparse.ArgumentParser) -> None:
@@ -30,6 +31,19 @@ def parse_args() -> argparse.Namespace:
     fetch_parser.add_argument("--delay", type=float, default=0.15, help="seconds between requests")
     fetch_parser.add_argument(
         "--cache", type=Path, help="continuation cache (default: OUTPUT/page-cache.json)"
+    )
+
+    prepare_parser = subparsers.add_parser(
+        "prepare", help="apply deterministic cleanup before LLM processing"
+    )
+    _add_output_argument(prepare_parser)
+    prepare_parser.add_argument(
+        "--words", type=Path, help="raw word list (default: OUTPUT/raw-words.txt)"
+    )
+    prepare_parser.add_argument(
+        "--destination",
+        type=Path,
+        help="prepared word list (default: OUTPUT/prepared-words.txt)",
     )
     fetch_parser.add_argument(
         "--fresh",
@@ -157,11 +171,33 @@ def generate_phase(args: argparse.Namespace) -> int:
     return len(ordered)
 
 
+def prepare_phase(args: argparse.Namespace) -> int:
+    words_path = args.words or args.output / "raw-words.txt"
+    destination = args.destination or args.output / "prepared-words.txt"
+    if not words_path.is_file():
+        raise TraversalError(f"Raw-word file does not exist: {words_path}")
+    raw_lines = words_path.read_text(encoding="utf-8-sig").splitlines()
+    prepared = prepare_words(raw_lines)
+    if not prepared:
+        raise TraversalError("Preparation produced no words; existing output was not changed")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    write_wordlist(sorted(prepared), destination)
+    write_data_license_note(args.output)
+    print(
+        f"prepared {len(prepared)} words from {len(raw_lines)} raw lines "
+        f"to {destination}"
+    )
+    return len(prepared)
+
+
 def main() -> None:
     args = parse_args()
     try:
         if args.command == "fetch":
             interrupted = fetch_phase(args)
+        elif args.command == "prepare":
+            prepare_phase(args)
+            interrupted = False
         else:
             generate_phase(args)
             interrupted = False

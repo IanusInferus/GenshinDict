@@ -16,7 +16,7 @@ from genshin_dict.crawler import (
     _save_cache,
     crawl,
 )
-from genshin_dict.cli import generate_phase, load_pronunciation_overrides
+from genshin_dict.cli import generate_phase, load_pronunciation_overrides, prepare_phase
 from genshin_dict.exporters import (
     pinyin_for,
     write_data_license_note,
@@ -24,6 +24,7 @@ from genshin_dict.exporters import (
     write_microsoft_dat,
     write_microsoft_source,
 )
+from genshin_dict.preprocessor import prepare_words
 
 
 def test_parser_collects_links():
@@ -48,6 +49,76 @@ def test_web_url_labels_are_detected():
     )
     assert _is_web_url("//wiki.biligame.com/ys/侦察骑士")
     assert not _is_web_url("100%侦察骑士")
+
+
+def test_prepare_words_removes_structural_prefixes_and_obvious_noise():
+    lines = [
+        "Ⅰ、湮远",
+        "◆4&5. 尘歌壶",
+        "+湮远",
+        "-坠渊",
+        "=理外之理",
+        "●万流归寂",
+        "一.湮远",
+        "二·坠渊",
+        "十二、万流归寂",
+        "（3）理外之理",
+        "（十二）.鲸天之章",
+        "（九）、龙裔的亲王斯库拉",
+        "▶鲸天之章第一幕",
+        "龙裔的亲王斯库拉2",
+        "100%侦察骑士",
+        "一心为人 晋升之路",
+        "文件:理外之理.png",
+        "https://wiki.biligame.com/ys/可莉",
+        "████引发的骚乱",
+        "4",
+        "雷",
+        "CSS嵌套测试",
+        "一 全新角色",
+        "Data:Avatar.json",
+        "Data:Map//稻妻.json",
+        "Data:Map//雪山.json",
+        "Data:Map/1",
+        "Data:Map/point.json",
+        "Data:Map/point/",
+        "Data:Map/point/ 1lf557a2up9",
+        "Data:Map/point/100ia3kjjb",
+        "Data:Map/point/100kan3g0t",
+        "Data:Map/point/100knc1w9l",
+        "Data:Map/point/100obyv689",
+        "Data:Map/point/100uqnr273",
+        "Data:Map/point/100wgw92wh",
+        "Data:Map/point/100y2f64x3",
+        "[10]",
+        "[102]",
+        "[113]",
+        "【原神】全游戏最可爱萝莉！可莉！试玩评测！技能解析！不抽血亏！大招自动攻击！",
+    ]
+    assert prepare_words(lines) == {
+        "湮远",
+        "尘歌壶",
+        "坠渊",
+        "万流归寂",
+        "鲸天之章",
+        "龙裔的亲王斯库拉",
+        "侦察骑士",
+        "一心为人",
+        "晋升之路",
+        "理外之理",
+    }
+
+
+def test_prepare_phase_writes_llm_input(tmp_path: Path):
+    source = tmp_path / "raw-words.txt"
+    source.write_text("Ⅰ、湮远\n4\n", encoding="utf-8")
+    args = Namespace(words=source, output=tmp_path, destination=None)
+    assert prepare_phase(args) == 1
+    assert (tmp_path / "prepared-words.txt").read_text(encoding="utf-8") == "湮远\n"
+
+
+def test_chinese_number_without_separator_is_not_a_prefix():
+    assert prepare_words(["一心为人"]) == {"一心为人"}
 
 
 def test_raw_unicode_url_is_percent_encoded():
@@ -118,6 +189,22 @@ def test_page_cache_discards_url_shaped_raw_words(tmp_path: Path):
     )
     _, _, raw_words = _load_cache(cache_path, "https://wiki.biligame.com/ys/start")
     assert raw_words == {"侦察骑士"}
+
+
+def test_completed_page_cache_returns_without_network_access(
+    tmp_path: Path, monkeypatch, capsys
+):
+    start_url = "https://wiki.biligame.com/ys/start"
+    cache_path = tmp_path / "page-cache.json"
+    _save_cache(cache_path, start_url, deque(), {start_url}, {"纳西妲"})
+
+    class UnexpectedOpener:
+        def open(self, request, timeout):
+            raise AssertionError("completed cache must not access the network")
+
+    monkeypatch.setattr("genshin_dict.crawler.build_opener", lambda *args: UnexpectedOpener())
+    assert crawl(start_url, max_pages=30000, cache_path=cache_path) == {"纳西妲"}
+    assert "all pages are fetched" in capsys.readouterr().out
 
 
 def test_interruption_saves_and_returns_partial_phrases(tmp_path: Path, monkeypatch):
