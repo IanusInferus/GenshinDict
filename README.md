@@ -1,5 +1,11 @@
 # 原神输入法词库
 
+原神中的专有名词使用了很多生僻字，导致非常难以通过输入法输入，极其影响玩家之间的交流。因此我做了这个原神的词库。
+
+![usage-comparison.png](usage-comparison.png)
+
+## 使用流程
+
 从[哔哩哔哩游戏《原神》WIKI](https://wiki.biligame.com/ys/%E9%A6%96%E9%A1%B5)
 获取候选词条，经外部大语言模型筛选后，生成微软拼音和 Android 小企鹅输入法
 （Fcitx5 for Android）词库。
