@@ -7,7 +7,7 @@ from http.client import HTTPException
 from http.cookiejar import CookieJar
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import quote, unquote, urldefrag, urljoin, urlsplit, urlunsplit
+from urllib.parse import parse_qs, quote, unquote, urldefrag, urljoin, urlsplit, urlunsplit
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPCookieProcessor, Request, build_opener
 
@@ -22,6 +22,23 @@ _HEADERS = {
     "Referer": "https://wiki.biligame.com/",
 }
 _RETRYABLE_NETWORK_ERRORS = (HTTPError, URLError, TimeoutError, ConnectionError, HTTPException)
+_IGNORED_NAMESPACES = {
+    "MediaWiki",
+    "Special",
+    "User",
+    "Category",
+    "File",
+    "Help",
+    "Module",
+    "Template",
+    "特殊",
+    "用户",
+    "分类",
+    "文件",
+    "帮助",
+    "模块",
+    "模板",
+}
 
 
 class TraversalError(RuntimeError):
@@ -66,12 +83,19 @@ def _article_url(base: str, href: str) -> str | None:
     parts = urlsplit(url)
     if parts.netloc != "wiki.biligame.com" or not parts.path.startswith("/ys/"):
         return None
-    title = unquote(parts.path.removeprefix("/ys/"))
-    if not title or ":" in title or title.startswith(("首页", "特殊:")):
+    if parts.path.rstrip("/") == "/ys/index.php":
+        titles = parse_qs(parts.query).get("title")
+        if not titles:
+            return None
+        title = titles[0].replace("_", " ").strip()
+    else:
+        title = unquote(parts.path.removeprefix("/ys/")).replace("_", " ").strip()
+    namespace = title.split(":", 1)[0] if ":" in title else None
+    if not title or namespace in _IGNORED_NAMESPACES or title == "首页":
         return None
     # urllib's HTTP client requires an ASCII request target. Discard query
     # parameters to canonicalize article links and percent-encode raw Unicode.
-    path = quote(unquote(parts.path), safe="/%")
+    path = "/ys/" + quote(title, safe="/")
     return urlunsplit((parts.scheme, parts.netloc, path, "", ""))
 
 
@@ -176,6 +200,9 @@ def crawl(
                 ) from exc
     else:
         queue, seen, raw_words = deque([start_url]), set(), set()
+    # Preserve breadth-first order while removing duplicates from older caches.
+    queue = deque(dict.fromkeys(queue))
+    queued = set(queue)
     successful_pages = 0
     opener = build_opener(HTTPCookieProcessor(CookieJar()))
     interrupted = False
@@ -183,6 +210,7 @@ def crawl(
     try:
         while queue and len(seen) < max_pages:
             url = queue.popleft()
+            queued.discard(url)
             if url in seen:
                 continue
             page_depth = queue_depths.pop(url, 0)
@@ -222,12 +250,18 @@ def crawl(
                         raw_words.add(label.strip())
                     if target not in seen:
                         if fresh_depth is None:
-                            queue.append(target)
+                            if target not in queued:
+                                queue.append(target)
+                                queued.add(target)
                         elif branch_unrestricted or target not in refresh_known:
-                            queue.append(target)
+                            if target not in queued:
+                                queue.append(target)
+                                queued.add(target)
                             unrestricted.add(target)
                         elif page_depth < fresh_depth:
-                            queue.append(target)
+                            if target not in queued:
+                                queue.append(target)
+                                queued.add(target)
                             old_depth = queue_depths.get(target)
                             next_depth = page_depth + 1
                             if old_depth is None or next_depth < old_depth:
@@ -241,14 +275,18 @@ def crawl(
                 time.sleep(delay)
     except KeyboardInterrupt:
         if active_url is not None and active_url not in seen:
-            queue.appendleft(active_url)
+            if active_url not in queued:
+                queue.appendleft(active_url)
+                queued.add(active_url)
             queue_depths.setdefault(active_url, page_depth)
             if branch_unrestricted:
                 unrestricted.add(active_url)
         interrupted = True
     except Exception:
         if active_url is not None and active_url not in seen:
-            queue.appendleft(active_url)
+            if active_url not in queued:
+                queue.appendleft(active_url)
+                queued.add(active_url)
             queue_depths.setdefault(active_url, page_depth)
             if branch_unrestricted:
                 unrestricted.add(active_url)

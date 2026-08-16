@@ -35,6 +35,26 @@ def test_raw_unicode_url_is_percent_encoded():
     assert url.isascii()
 
 
+def test_mediawiki_index_url_is_canonicalized():
+    url = _article_url(
+        "https://wiki.biligame.com/ys/%E9%A6%96%E9%A1%B5",
+        "https://wiki.biligame.com/ys/index.php?title=1.1版本「迫近的客星」更新专题&oldid=118700",
+    )
+    assert url == (
+        "https://wiki.biligame.com/ys/1.1%E7%89%88%E6%9C%AC"
+        "%E3%80%8C%E8%BF%AB%E8%BF%91%E7%9A%84%E5%AE%A2%E6%98%9F%E3%80%8D"
+        "%E6%9B%B4%E6%96%B0%E4%B8%93%E9%A2%98"
+    )
+    assert "oldid" not in url
+
+
+def test_mediawiki_index_url_without_title_is_ignored():
+    assert _article_url(
+        "https://wiki.biligame.com/ys/首页",
+        "https://wiki.biligame.com/ys/index.php?oldid=118700",
+    ) is None
+
+
 def test_page_cache(tmp_path: Path):
     cache_path = tmp_path / "page-cache.json"
     queue = deque(["https://wiki.biligame.com/ys/B"])
@@ -132,6 +152,42 @@ def test_bounded_fresh_limits_known_pages_but_not_new_branches(tmp_path: Path, m
     crawl(start, max_pages=10, cache_path=cache, fresh=True, fresh_depth=1)
     assert known_b not in opener.requested
     assert opener.requested[:4] == [start, known_a, new_page, known_c]
+
+
+def test_duplicate_links_are_enqueued_only_once(tmp_path: Path, monkeypatch):
+    start = "https://wiki.biligame.com/ys/start"
+    target = "https://wiki.biligame.com/ys/A"
+    pages = {
+        start: '<a href="/ys/A">甲</a><a href="/ys/A">甲</a>',
+        target: "",
+    }
+
+    class Response:
+        def __init__(self, html):
+            self.html = html
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return self.html.encode()
+
+    class RecordingOpener:
+        requested = []
+
+        def open(self, request, timeout):
+            self.requested.append(request.full_url)
+            return Response(pages[request.full_url])
+
+    opener = RecordingOpener()
+    monkeypatch.setattr("genshin_dict.crawler.build_opener", lambda *args: opener)
+    crawl(start, max_pages=2, delay=0, cache_path=tmp_path / "cache.json")
+    assert opener.requested == [start, target]
+    cache = __import__("json").loads((tmp_path / "cache.json").read_text(encoding="utf-8"))
+    assert len(cache["queue"]) == len(set(cache["queue"]))
 
 
 def test_pronunciation_override(tmp_path: Path):
