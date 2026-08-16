@@ -37,6 +37,9 @@ python -m genshin_dict.cli fetch --max-pages 30000
 - `dist/page-cache.json`：继续执行所需的已访问页面、待访问页面和已收集词条。
 - `dist/DATA-LICENSE.txt`：获取数据的来源、CC BY-NC-SA 4.0 条款及修改说明。
 
+候选词条包括文章标题、链接文字，以及角色页中结构化的命之座和天赋名称。页面正文、
+技能说明和数值不会作为整段候选文本收集。
+
 程序只在以下时机保存缓存：
 
 - 正常结束；

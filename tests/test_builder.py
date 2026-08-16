@@ -31,6 +31,16 @@ def test_parser_collects_links():
     assert parser.links == [("/ys/纳西妲", "纳西妲")]
 
 
+def test_parser_collects_character_constellations_and_talents():
+    parser = WikiParser()
+    parser.feed(
+        '<span class="img-tx2 skill"><img alt="湮远" src="icon.png"></span>'
+        '<span class="tab-panel">极恶技·断</span>'
+        '<p>技能描述不应收集</p>'
+    )
+    assert parser.terms == {"湮远", "极恶技·断"}
+
+
 def test_raw_unicode_url_is_percent_encoded():
     url = _article_url("https://wiki.biligame.com/ys/%E9%A6%96%E9%A1%B5", "/ys/纳西妲")
     assert url == "https://wiki.biligame.com/ys/%E7%BA%B3%E8%A5%BF%E5%A6%B2"

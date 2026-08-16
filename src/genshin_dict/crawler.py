@@ -54,28 +54,54 @@ class TraversalInterrupted(Exception):
 
 
 class WikiParser(HTMLParser):
-    """Collect internal article links and their labels without third-party HTML deps."""
+    """Collect article links and structured game-term labels."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.links: list[tuple[str, str]] = []
+        self.terms: set[str] = set()
         self._href: str | None = None
         self._label: list[str] = []
+        self._span_flags: list[tuple[bool, list[str] | None]] = []
+        self._skill_span_depth = 0
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = dict(attrs)
         if tag == "a":
-            self._href = dict(attrs).get("href")
+            self._href = attributes.get("href")
             self._label = []
+        elif tag == "span":
+            classes = set((attributes.get("class") or "").split())
+            is_skill = "skill" in classes
+            tab_buffer = [] if "tab-panel" in classes else None
+            self._span_flags.append((is_skill, tab_buffer))
+            if is_skill:
+                self._skill_span_depth += 1
+        elif tag == "img" and self._skill_span_depth:
+            alt = (attributes.get("alt") or "").strip()
+            if alt:
+                self.terms.add(alt)
 
     def handle_data(self, data: str) -> None:
         if self._href is not None:
             self._label.append(data)
+        for _, tab_buffer in self._span_flags:
+            if tab_buffer is not None:
+                tab_buffer.append(data)
 
     def handle_endtag(self, tag: str) -> None:
         if tag == "a" and self._href is not None:
             self.links.append((self._href, "".join(self._label).strip()))
             self._href = None
             self._label = []
+        elif tag == "span" and self._span_flags:
+            is_skill, tab_buffer = self._span_flags.pop()
+            if is_skill:
+                self._skill_span_depth -= 1
+            if tab_buffer is not None:
+                term = "".join(tab_buffer).strip()
+                if term:
+                    self.terms.add(term)
 
 
 def _article_url(base: str, href: str) -> str | None:
@@ -240,6 +266,7 @@ def crawl(
             successful_pages += 1
             parser = WikiParser()
             parser.feed(html)
+            raw_words.update(parser.terms)
             for href, label in parser.links:
                 target = _article_url(url, href)
                 if target:
