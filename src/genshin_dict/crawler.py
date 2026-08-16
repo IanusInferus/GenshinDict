@@ -104,6 +104,14 @@ class WikiParser(HTMLParser):
                     self.terms.add(term)
 
 
+def _is_web_url(value: str) -> bool:
+    value = value.strip()
+    if value.startswith("//"):
+        return True
+    parts = urlsplit(value)
+    return parts.scheme.lower() in {"http", "https"} and bool(parts.netloc)
+
+
 def _article_url(base: str, href: str) -> str | None:
     url = urldefrag(urljoin(base, href))[0]
     parts = urlsplit(url)
@@ -137,7 +145,9 @@ def _load_cache(path: Path, start_url: str) -> tuple[deque[str], set[str], set[s
         # Version 1 stored already-cleaned phrases. Treat them as raw words so
         # existing long-running traversals can continue without losing progress.
         raw_words = {
-            str(item) for item in data.get("raw_words", data.get("phrases", []))
+            str(item)
+            for item in data.get("raw_words", data.get("phrases", []))
+            if not _is_web_url(str(item))
         }
     except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
         raise TraversalError(f"Could not load page cache {path}: {exc}") from exc
@@ -273,7 +283,7 @@ def crawl(
                     title = unquote(urlsplit(target).path.rsplit("/", 1)[-1])
                     if title.strip():
                         raw_words.add(title.strip())
-                    if label.strip():
+                    if label.strip() and not _is_web_url(label):
                         raw_words.add(label.strip())
                     if target not in seen:
                         if fresh_depth is None:

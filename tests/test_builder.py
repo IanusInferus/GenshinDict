@@ -11,6 +11,7 @@ from genshin_dict.crawler import (
     TraversalInterrupted,
     WikiParser,
     _article_url,
+    _is_web_url,
     _load_cache,
     _save_cache,
     crawl,
@@ -41,6 +42,14 @@ def test_parser_collects_character_constellations_and_talents():
     assert parser.terms == {"湮远", "极恶技·断"}
 
 
+def test_web_url_labels_are_detected():
+    assert _is_web_url(
+        "https://wiki.biligame.com/ys/index.php?title=100%25侦察骑士&oldid=674242"
+    )
+    assert _is_web_url("//wiki.biligame.com/ys/侦察骑士")
+    assert not _is_web_url("100%侦察骑士")
+
+
 def test_raw_unicode_url_is_percent_encoded():
     url = _article_url("https://wiki.biligame.com/ys/%E9%A6%96%E9%A1%B5", "/ys/纳西妲")
     assert url == "https://wiki.biligame.com/ys/%E7%BA%B3%E8%A5%BF%E5%A6%B2"
@@ -60,6 +69,18 @@ def test_mediawiki_index_url_is_canonicalized():
     assert "oldid" not in url
 
 
+def test_mediawiki_index_url_with_literal_percent_is_canonicalized():
+    url = _article_url(
+        "https://wiki.biligame.com/ys/首页",
+        "https://wiki.biligame.com/ys/index.php?title=100%25侦察骑士&oldid=674242",
+    )
+    assert url == (
+        "https://wiki.biligame.com/ys/100%25"
+        "%E4%BE%A6%E5%AF%9F%E9%AA%91%E5%A3%AB"
+    )
+    assert url.isascii()
+
+
 def test_mediawiki_index_url_without_title_is_ignored():
     assert _article_url(
         "https://wiki.biligame.com/ys/首页",
@@ -75,6 +96,28 @@ def test_page_cache(tmp_path: Path):
     _save_cache(cache_path, "https://wiki.biligame.com/ys/start", queue, seen, phrases)
     loaded = _load_cache(cache_path, "https://wiki.biligame.com/ys/start")
     assert loaded == (queue, seen, phrases)
+
+
+def test_page_cache_discards_url_shaped_raw_words(tmp_path: Path):
+    cache_path = tmp_path / "page-cache.json"
+    cache_path.write_text(
+        __import__("json").dumps(
+            {
+                "version": 2,
+                "start_url": "https://wiki.biligame.com/ys/start",
+                "queue": [],
+                "seen": [],
+                "raw_words": [
+                    "侦察骑士",
+                    "https://wiki.biligame.com/ys/index.php?title=100%25侦察骑士",
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    _, _, raw_words = _load_cache(cache_path, "https://wiki.biligame.com/ys/start")
+    assert raw_words == {"侦察骑士"}
 
 
 def test_interruption_saves_and_returns_partial_phrases(tmp_path: Path, monkeypatch):
