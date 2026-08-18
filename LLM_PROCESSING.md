@@ -143,6 +143,12 @@ such as `1.1.10` can become incorrectly glued to a valid name.
    intrinsic trailing numbers, volumes, acts, issues, and phases: variants of
    `鹮巷物语一` become `鹮巷物语`; `龙裔的亲王斯库拉1` becomes
    `龙裔的亲王斯库拉`; and `鲸天之章第一幕` becomes `鲸天之章`.
+   Treat a leading `图纸` as an acquisition/presentation prefix rather than part
+   of the furnishing or item name. Remove `图纸`, an optional following colon,
+   and enclosing title quotes when they wrap the complete name. For example,
+   both `图纸不可久置的烈浆` and `图纸：「不可久置的烈浆」` yield only
+   `不可久置的烈浆`. Apply the same rule to analogous blueprint records. Reject
+   generic labels such as `图纸获取方式`; do not turn them into `获取方式`.
 6. **Reject corrupted and meta content.** Reject masked `█` strings, malformed
    fragments, bilingual joke mashups such as `バーバラいっくよ～芭芭拉冲呀`
    and `いっしょうどうていしんくん一生童贞真君`, and wiki/test/implementation
@@ -171,11 +177,57 @@ such as `1.1.10` can become incorrectly glued to a valid name.
    ordinary descriptors. Do not remove a longer candidate when its remainder
    creates a separately established canonical proper name rather than a merely
    descriptive extension.
-9. **Canonicalize and deduplicate.** Prefer canonical Simplified Chinese, never
+9. **Reject procedural and contextual records.** Reject task objectives,
+   instructions, acquisition conditions, dialogue-state labels, guide titles,
+   review or analysis headlines, and editorial questions. Strong indicators
+   include:
+
+   - an imperative or procedural beginning such as `前往`, `寻找`, `交付`,
+     `制作`, `操作`, `使用`, `依据`, `跟随`, `陪同`, `调查`, `收集`, `打开`,
+     `进入`, `返回`, `查看`, or `与...对话`;
+   - a contextual ending such as `活动期间对话`, `完成后对话`, `白天对话`,
+     `夜晚对话`, `新增对话`, `剧情`, `状态`, or a condition built around
+     `完成...后`, `获得...时`, `解锁...后`, or `需要完成...`;
+   - editorial words such as `攻略`, `解析`, `评测`, `详解`, `总结`, `汇总`,
+     `测试`, `猜测`, `考据`, `分析`, `教程`, `推荐`, `配装`, `路线`, or a
+     question such as `怎么`, `如何`, `为什么`, `要不要`, or `有没有`;
+   - statistics or guide measurements involving counts, minutes, percentages,
+     farming totals, damage tests, or level-dependent recommendations;
+   - version-preview and site records such as `原神55版本前瞻直播总结`.
+
+   Do not automatically discard a formal item embedded in a procedural record.
+   Remove the action, quality modifier, quantity, and task scaffolding, then keep
+   only a canonical item name that is independently supported elsewhere in the
+   candidate set. Thus `制作美味的翡玉什锦袋` yields only `翡玉什锦袋`, and
+   `交付惊雷精油` yields only `惊雷精油`. These are two separate output lines;
+   never join them with `、`. If the formal boundary is uncertain or lacks
+   independent support, reject the complete procedural record without extracting
+   a guessed term.
+10. **Handle mechanical suffix records by meaning.** For `系列任务`, remove the
+   suffix and retain the base only when it is an independently established
+   official quest or quest-series name. For `任务道具`, retain the base only
+   when it is independently established as the canonical item name. Records
+   ending in `解说词`, `前瞻直播总结`, or `叠层情况` are normally editorial or
+   implementation labels and must be rejected as a whole. For records ending in
+   `活动期间对话`, `完成后对话`, `白天对话`, or `夜晚对话`, retain only an
+   independently supported event name; otherwise reject the whole record.
+11. **Reject concatenated context and entity lists.** Reject breadcrumbs that
+   concatenate chapter, quest, phase, location, and condition text, such as
+   `第五章第二幕黑石湮落白石下中过去与未来跟随玛薇卡后`. When one line
+   visibly concatenates several same-type entities, split them only if every
+   exact entity boundary is certain and independently supported. Otherwise
+   reject the line; never keep the concatenation or invent boundaries.
+12. **Apply length-sensitive review, not a blind length cutoff.** Review every
+   candidate of 15 or more characters strictly. Candidates of 20 or more
+   characters are rejected by default unless they can be positively verified as
+   one complete official quest, achievement, book, event, item, or other proper
+   name and contain no procedural, conditional, version, dialogue, guide, or
+   editorial scaffolding. Length alone must not reject a verified official name.
+13. **Canonicalize and deduplicate.** Prefer canonical Simplified Chinese, never
    translate, romanize, invent aliases, or complete missing text. Emit one term
    per line, deduplicate, apply rule 8 across the merged global list, and
    ordinal-sort.
-10. **Validate hard invariants.** Reject the output if any entry is blank,
+14. **Validate hard invariants.** Reject the output if any entry is blank,
    duplicated, contains whitespace, begins with an ASCII letter or digit,
    contains `█`, Unicode `P*`, or a forbidden symbol, or retains a structural
    prefix. Reject any entry consisting of exactly one Han character. Confirm
@@ -247,6 +299,14 @@ Rules:
   `filtered-words.txt`, but does not need to occur as a standalone term;
 - generation applies its pronunciation as a substring rule to every retained
   term that contains it;
+- for Japanese personal names, remove an unrelated family-name or given-name
+  portion from the override key when the shorter stable substring carries the
+  same ambiguous reading and may occur by itself. For example, prefer `久藏`
+  over `稻叶久藏`, `八重` over `八重神子`, and `平藏` over `鹿野院平藏`;
+- do not shorten such a key to only one Han character. A single-character
+  override would affect unrelated words, so retain enough of the surrounding
+  name to make a key of at least two Han characters. Thus keep `五百藏`,
+  `才藏`, or `林藏` rather than globally overriding `藏`;
 - include full-phrase Pinyin, not merely the ambiguous character's syllable;
 - provide exactly one syllable per character in the override phrase;
 - use lowercase ASCII letters, `v` for `ü`, and apostrophes as separators;
