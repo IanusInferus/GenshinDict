@@ -3,6 +3,7 @@ from __future__ import annotations
 import struct
 import time
 from collections import defaultdict
+from collections.abc import Iterable
 from pathlib import Path
 
 from pypinyin import Style, lazy_pinyin
@@ -70,19 +71,11 @@ def write_data_license_note(output_dir: Path) -> Path:
     return path
 
 
-def write_microsoft_source(phrases: list[str], path: Path) -> None:
-    """Write a readable intermediate list, not an importable DAT file."""
-    path.write_text("\n".join(phrases) + "\n", encoding="utf-16")
-
-
-def write_microsoft_dat(
-    phrases: list[str], path: Path, overrides: dict[str, str] | None = None
-) -> None:
-    """Write a Microsoft Pinyin mschxudp user-defined-phrase dictionary."""
+def _write_microsoft_entries(entries_source: Iterable[tuple[str, str]], path: Path) -> None:
     positions: defaultdict[str, int] = defaultdict(int)
     entries: list[tuple[bytes, bytes, int]] = []
-    for phrase in phrases:
-        code = pinyin_for(phrase, overrides).replace("'", "")
+    for phrase, pronunciation in entries_source:
+        code = pronunciation.replace("'", "")
         if not code:
             continue
         positions[code] += 1
@@ -121,6 +114,33 @@ def write_microsoft_dat(
     payload = bytearray(payload)
     struct.pack_into("<I", payload, 24, len(payload))
     path.write_bytes(payload)
+
+
+def write_microsoft_dat(
+    phrases: list[str], path: Path, overrides: dict[str, str] | None = None
+) -> None:
+    """Write a Microsoft Pinyin dictionary from phrases and pronunciation rules."""
+    _write_microsoft_entries(
+        ((phrase, pinyin_for(phrase, overrides)) for phrase in phrases), path
+    )
+
+
+def write_microsoft_dat_from_fcitx(fcitx_path: Path, path: Path) -> None:
+    """Write a Microsoft Pinyin dictionary from a Fcitx libime text dictionary."""
+    entries: list[tuple[str, str]] = []
+    for line_number, raw_line in enumerate(
+        fcitx_path.read_text(encoding="utf-8-sig").splitlines(), start=1
+    ):
+        if not raw_line.strip():
+            continue
+        try:
+            phrase, pronunciation, weight = raw_line.rsplit(" ", 2)
+        except ValueError as exc:
+            raise ValueError(f"Invalid Fcitx row at {fcitx_path}:{line_number}") from exc
+        if not phrase or not pronunciation or not weight.isdigit():
+            raise ValueError(f"Invalid Fcitx row at {fcitx_path}:{line_number}")
+        entries.append((phrase, pronunciation))
+    _write_microsoft_entries(entries, path)
 
 
 def write_fcitx(

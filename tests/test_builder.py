@@ -22,7 +22,7 @@ from genshin_dict.exporters import (
     write_data_license_note,
     write_fcitx,
     write_microsoft_dat,
-    write_microsoft_source,
+    write_microsoft_dat_from_fcitx,
 )
 from genshin_dict.preprocessor import prepare_words
 
@@ -359,10 +359,8 @@ def test_generate_uses_filtered_words_without_semantic_cleanup(tmp_path: Path):
         pronunciation_overrides=overrides,
     )
     assert generate_phase(args) == 2
-    assert (tmp_path / "genshin-words.txt").read_text(encoding="utf-8").splitlines() == [
-        "纳西妲",
-        "角色图鉴",
-    ]
+    assert not (tmp_path / "genshin-words.txt").exists()
+    assert not (tmp_path / "genshin-microsoft-pinyin-source.txt").exists()
     assert (tmp_path / "ChsPinyinEUDPv1.lex").read_bytes().startswith(b"mschxudp")
     assert "CC BY-NC-SA 4.0" in (tmp_path / "DATA-LICENSE.txt").read_text(
         encoding="utf-8"
@@ -403,11 +401,8 @@ def test_generate_accepts_substring_only_override(tmp_path: Path):
 def test_exports(tmp_path: Path):
     assert pinyin_for("纳西妲") == "na'xi'da"
     fcitx = tmp_path / "fcitx.txt"
-    ms = tmp_path / "ms.txt"
     write_fcitx(["纳西妲"], fcitx)
-    write_microsoft_source(["纳西妲"], ms)
     assert fcitx.read_text(encoding="utf-8") == "纳西妲 na'xi'da 100\n"
-    assert ms.read_text(encoding="utf-16").splitlines() == ["纳西妲"]
     note = write_data_license_note(tmp_path)
     assert "CC BY-NC-SA 4.0" in note.read_text(encoding="utf-8")
     assert "BSD 3-Clause" in note.read_text(encoding="utf-8")
@@ -426,3 +421,13 @@ def test_microsoft_dat_export(tmp_path: Path):
     assert "naxida".encode("utf-16le") in data
     assert "chongyun".encode("utf-16le") in data
     assert "纳西妲".encode("utf-16le") in data
+
+
+def test_microsoft_dat_export_from_fcitx(tmp_path: Path):
+    fcitx = tmp_path / "phrases.txt"
+    path = tmp_path / "phrases.lex"
+    fcitx.write_text("茜特菈莉 xi'te'la'li 100\n", encoding="utf-8")
+    write_microsoft_dat_from_fcitx(fcitx, path)
+    data = path.read_bytes()
+    assert "xitelali".encode("utf-16le") in data
+    assert "茜特菈莉".encode("utf-16le") in data

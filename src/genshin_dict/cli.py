@@ -9,8 +9,7 @@ from .crawler import START_URL, TraversalError, TraversalInterrupted, crawl
 from .exporters import (
     write_data_license_note,
     write_fcitx,
-    write_microsoft_dat,
-    write_microsoft_source,
+    write_microsoft_dat_from_fcitx,
     write_wordlist,
 )
 from .preprocessor import prepare_words
@@ -155,17 +154,14 @@ def generate_phase(args: argparse.Namespace) -> int:
     if not ordered:
         raise TraversalError("The filtered-word file is empty; existing outputs were not changed")
     args.output.mkdir(parents=True, exist_ok=True)
-    write_wordlist(ordered, args.output / "genshin-words.txt")
-    write_microsoft_source(ordered, args.output / "genshin-microsoft-pinyin-source.txt")
-    write_microsoft_dat(
-        ordered, args.output / "ChsPinyinEUDPv1.lex", overrides
-    )
+    fcitx_path = args.output / "genshin-fcitx5-android.txt"
     write_fcitx(
         ordered,
-        args.output / "genshin-fcitx5-android.txt",
+        fcitx_path,
         args.weight,
         overrides,
     )
+    write_microsoft_dat_from_fcitx(fcitx_path, args.output / "ChsPinyinEUDPv1.lex")
     write_data_license_note(args.output)
     print(f"wrote {len(ordered)} approved phrases to {args.output}")
     return len(ordered)
