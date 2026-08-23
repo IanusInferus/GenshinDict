@@ -233,6 +233,14 @@ python -m genshin_dict.cli generate --output my-dist `
 在 Android 上使用小企鹅输入法打开 `dist/genshin-fcitx5-android.txt`，或者在应用的
 “拼音词库”设置中选择该文件。应用会将 libime 文本格式转换为内部词库。
 
+### 其它输入法
+
+推荐使用[深蓝词库转换](https://github.com/studyzy/imewlconverter)命令行版本进行转换（图形界面版似乎不太稳定）
+
+例如，转换为搜狗拼音文本格式，可使用如下命令
+
+    ImeWlConverterCmd genshin-fcitx5-android.txt -i self -o sgpy -F "213' nyyy" -O genshin-sougou.txt
+
 ## 文件职责
 
 | 文件 | 维护者 | 用途 |
