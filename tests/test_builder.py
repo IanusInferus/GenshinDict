@@ -355,7 +355,7 @@ def test_generate_uses_filtered_words_without_semantic_cleanup(tmp_path: Path):
     args = Namespace(
         words=words,
         output=tmp_path,
-        weight=100,
+        weight=10,
         pronunciation_overrides=overrides,
     )
     assert generate_phase(args) == 2
@@ -375,7 +375,7 @@ def test_generate_rejects_override_that_matches_no_word(tmp_path: Path):
     args = Namespace(
         words=words,
         output=tmp_path,
-        weight=100,
+        weight=10,
         pronunciation_overrides=overrides,
     )
     with pytest.raises(TraversalError, match="do not match any filtered word"):
@@ -390,19 +390,19 @@ def test_generate_accepts_substring_only_override(tmp_path: Path):
     args = Namespace(
         words=words,
         output=tmp_path,
-        weight=100,
+        weight=10,
         pronunciation_overrides=overrides,
     )
     assert generate_phase(args) == 1
     output = (tmp_path / "genshin-fcitx5-android.txt").read_text(encoding="utf-8")
-    assert "纳西妲 na'xi'da 100" in output
+    assert "纳西妲 na'xi'da 10" in output
 
 
 def test_exports(tmp_path: Path):
     assert pinyin_for("纳西妲") == "na'xi'da"
     fcitx = tmp_path / "fcitx.txt"
     write_fcitx(["纳西妲"], fcitx)
-    assert fcitx.read_text(encoding="utf-8") == "纳西妲 na'xi'da 100\n"
+    assert fcitx.read_text(encoding="utf-8") == "纳西妲 na'xi'da 10\n"
     note = write_data_license_note(tmp_path)
     assert "CC BY-NC-SA 4.0" in note.read_text(encoding="utf-8")
     assert "BSD 3-Clause" in note.read_text(encoding="utf-8")
@@ -426,7 +426,7 @@ def test_microsoft_dat_export(tmp_path: Path):
 def test_microsoft_dat_export_from_fcitx(tmp_path: Path):
     fcitx = tmp_path / "phrases.txt"
     path = tmp_path / "phrases.lex"
-    fcitx.write_text("茜特菈莉 xi'te'la'li 100\n", encoding="utf-8")
+    fcitx.write_text("茜特菈莉 xi'te'la'li 10\n", encoding="utf-8")
     write_microsoft_dat_from_fcitx(fcitx, path)
     data = path.read_bytes()
     assert "xitelali".encode("utf-16le") in data

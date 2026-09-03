@@ -63,7 +63,7 @@ def parse_args() -> argparse.Namespace:
     generate_parser.add_argument(
         "--words", type=Path, help="filtered word list (default: OUTPUT/filtered-words.txt)"
     )
-    generate_parser.add_argument("--weight", type=int, default=100, help="Fcitx libime weight")
+    generate_parser.add_argument("--weight", type=int, default=10, help="Fcitx libime weight")
     generate_parser.add_argument(
         "--pronunciation-overrides",
         type=Path,

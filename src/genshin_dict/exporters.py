@@ -146,7 +146,7 @@ def write_microsoft_dat_from_fcitx(fcitx_path: Path, path: Path) -> None:
 def write_fcitx(
     phrases: list[str],
     path: Path,
-    weight: int = 100,
+    weight: int = 10,
     overrides: dict[str, str] | None = None,
 ) -> None:
     rows = (f"{word} {pinyin_for(word, overrides)} {weight}" for word in phrases)
