@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import struct
 import time
+import re
+import unicodedata
 from collections import defaultdict
 from collections.abc import Iterable
 from pathlib import Path
@@ -32,6 +34,23 @@ or Bilibili.
 """
 
 
+def _pronunciation_code(syllables: list[str], phrase: str) -> str:
+    digits = dict(zip('0123456789', ['ling', 'yi', 'er', 'san', 'si', 'wu', 'liu', 'qi', 'ba', 'jiu']))
+    code = []
+    for syllable in syllables:
+        if syllable in digits:
+            code.append(digits[syllable])
+        elif re.fullmatch(r'[a-z]+', syllable.lower()):
+            code.append(syllable.lower())
+        elif all(unicodedata.category(char)[0] in {'P', 'S', 'Z', 'C'} for char in syllable):
+            continue
+        else:
+            raise ValueError(f'Cannot generate pinyin for {syllable!r} in {phrase!r}; add a pronunciation override')
+    if not code:
+        raise ValueError(f'No pronunciation code for {phrase!r}')
+    return "'".join(code)
+
+
 def pinyin_for(phrase: str, overrides: dict[str, str] | None = None) -> str:
     syllables = lazy_pinyin(
         phrase,
@@ -39,7 +58,7 @@ def pinyin_for(phrase: str, overrides: dict[str, str] | None = None) -> str:
         errors=lambda unknown: list(unknown),
     )
     if not overrides:
-        return "'".join(syllables)
+        return _pronunciation_code(syllables, phrase)
 
     occupied = [False] * len(phrase)
     # Prefer the most specific rule when override keys overlap.
@@ -58,11 +77,7 @@ def pinyin_for(phrase: str, overrides: dict[str, str] | None = None) -> str:
                 syllables[index:end] = replacement
                 occupied[index:end] = [True] * len(key)
             start = index + 1
-    return "'".join(syllables)
-
-
-def write_wordlist(phrases: list[str], path: Path) -> None:
-    path.write_text("\n".join(phrases) + "\n", encoding="utf-8")
+    return _pronunciation_code(syllables, phrase)
 
 
 def write_data_license_note(output_dir: Path) -> Path:
@@ -143,11 +158,18 @@ def write_microsoft_dat_from_fcitx(fcitx_path: Path, path: Path) -> None:
     _write_microsoft_entries(entries, path)
 
 
+def is_single_ideograph(word: str) -> bool:
+    return len(word) == 1 and (word == '〇' or unicodedata.name(word, '').startswith(
+        ('CJK UNIFIED IDEOGRAPH-', 'CJK COMPATIBILITY IDEOGRAPH-')))
+
+
 def write_fcitx(
     phrases: list[str],
     path: Path,
-    weight: int = 10,
+    weight: int = 100,
     overrides: dict[str, str] | None = None,
-) -> None:
-    rows = (f"{word} {pinyin_for(word, overrides)} {weight}" for word in phrases)
-    path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+) -> int:
+    rows = [f"{word} {pinyin_for(word, overrides)} {weight}" for word in phrases
+            if not is_single_ideograph(word)]
+    path.write_text("\n".join(rows) + ("\n" if rows else ""), encoding="utf-8")
+    return len(rows)

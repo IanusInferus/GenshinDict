@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "normalization": {
+    "remove_parenthetical_contents": true,
+    "remove_bracket_characters": true
+  },
+  "empty_extraction": "report",
+  "categories": {
+    "player_characters": true,
+    "character_profiles_review": true,
+    "npcs": false,
+    "monsters": true,
+    "character_skills": true,
+    "constellations": false,
+    "place_regions": true,
+    "place_landmarks": true,
+    "domains": true,
+    "weapons": true,
+    "artifact_sets": true,
+    "artifact_pieces": true,
+    "materials": true,
+    "other_items": false,
+    "quests": false,
+    "quest_series": false,
+    "wildlife": true,
+    "food": true,
+    "furnishings": false,
+    "books": false,
+    "cosmetics": false,
+    "ugc_cosmetics": false,
+    "cards": false,
+    "systems": true,
+    "terms": true,
+    "card_terms": true,
+    "versions": false,
+    "guides": false,
+    "events": false,
+    "achievement_groups": false,
+    "unclassified": false,
+    "excluded_site_pages": false
+  }
+}

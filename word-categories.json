@@ -1,0 +1,794 @@
+{
+  "version": 1,
+  "as_of": "2026-11-29",
+  "exclude_title_pattern": "^(?:Data:|MediaWiki:|Template:|Module:|Special:|模板:|模块:|特殊:|沙盒(?:/|$)|帮助(?:/|:)|角色周计划|角色体力计划)|需要内容$",
+  "groups": [
+    {
+      "id": "player_characters",
+      "label": "Player character names",
+      "parent": "characters",
+      "description": "Names from character profiles with a valid implementation date on or before as_of; profile dates are evidence, not independent release verification. Element variants and redirects remain traceable.",
+      "match": {
+        "wiki_categories": [
+          "角色"
+        ],
+        "release_status": "released"
+      }
+    },
+    {
+      "id": "character_profiles_review",
+      "label": "Undated or future character profiles",
+      "parent": "characters",
+      "description": "Character profiles without a usable implementation date, or with a future date. Review separately from playable characters.",
+      "match": {
+        "wiki_categories": [
+          "角色"
+        ],
+        "release_status": "pending"
+      },
+      "validator": {
+        "reviewed_words": [
+          "安娜丝塔夏·费奥多罗夫娜·雪奈茨娜娅",
+          "戴因斯雷布",
+          "达妮卡",
+          "安娜丝塔夏"
+        ]
+      },
+      "extractors": [
+        {
+          "tag": "h1",
+          "attrs": {
+            "id": "firstHeading"
+          }
+        },
+        {
+          "source": "url_title"
+        }
+      ]
+    },
+    {
+      "id": "npcs",
+      "label": "NPC names",
+      "parent": "characters",
+      "description": "NPC profile names. Preserve regional disambiguators initially; aliases and lore-only figures need separate evidence.",
+      "match": {
+        "wiki_categories": [
+          "NPC"
+        ]
+      },
+      "extractors": [
+        {
+          "tag": "h1",
+          "attrs": {
+            "id": "firstHeading"
+          },
+          "normalize_parentheses": true
+        }
+      ]
+    },
+    {
+      "id": "monsters",
+      "label": "Monster and boss names",
+      "parent": "creatures",
+      "description": "Enemy profiles including bosses, local legends and named variants. Do not extract combat descriptions.",
+      "match": {
+        "wiki_categories": [
+          "怪物"
+        ],
+        "titles": [
+          "兽境之狼"
+        ]
+      },
+      "validator": {
+        "ignore": [
+          "？？？"
+        ]
+      }
+    },
+    {
+      "id": "character_skills",
+      "label": "Character skill and talent names",
+      "parent": "character_abilities",
+      "description": "Structured talent tabs in the 天赋 section of character profiles; excludes gallery and global navigation tabs.",
+      "match": {
+        "wiki_categories": [
+          "角色"
+        ],
+        "release_status": "released"
+      },
+      "extractors": [
+        {
+          "tag": "span",
+          "attrs": {
+            "class": "tab-panel"
+          },
+          "section": "天赋"
+        }
+      ]
+    },
+    {
+      "id": "constellations",
+      "label": "Constellation upgrade names",
+      "parent": "character_abilities",
+      "description": "The six named upgrades, separate from combat talents. Constellation group names such as 智慧主座 are a separate infobox field and are not extracted by this rule.",
+      "match": {
+        "wiki_categories": [
+          "角色"
+        ],
+        "release_status": "released"
+      },
+      "extractors": [
+        {
+          "tag": "img",
+          "attribute": "alt",
+          "within": {
+            "tag": "span",
+            "attrs": {
+              "class": "skill"
+            }
+          },
+          "section": "命之座"
+        }
+      ]
+    },
+    {
+      "id": "place_regions",
+      "label": "Nations and major regions",
+      "parent": "places",
+      "description": "Explicit region source pages; extract their canonical headings rather than the names of geography articles.",
+      "match": {
+        "titles": [
+          "蒙德",
+          "璃月",
+          "稻妻",
+          "须弥",
+          "枫丹",
+          "纳塔",
+          "至冬",
+          "挪德卡莱",
+          "坎瑞亚",
+          "白夜国",
+          "渊下宫",
+          "金苹果群岛",
+          "金苹果群岛二期",
+          "层岩巨渊",
+          "龙脊雪山",
+          "希穆兰卡"
+        ]
+      }
+    },
+    {
+      "id": "place_landmarks",
+      "label": "Locations and landmarks from geography articles",
+      "parent": "places",
+      "description": "Named sections of regional geography pages. These editorial headings require review; generic rooms, duplicate headings and prose labels must be rejected.",
+      "match": {
+        "title_patterns": [
+          "(?:蒙德|璃月|稻妻|须弥|枫丹|纳塔|至冬|挪德卡莱|霜月|渊下宫)·地理"
+        ]
+      },
+      "extractors": [
+        {
+          "tag": "h2",
+          "within": {
+            "tag": "div",
+            "attrs": {
+              "class": "mw-parser-output"
+            }
+          },
+          "split_pattern": "[/／]",
+          "strip_split_quotes": true
+        },
+        {
+          "tag": "h3",
+          "within": {
+            "tag": "div",
+            "attrs": {
+              "class": "mw-parser-output"
+            }
+          },
+          "split_pattern": "[/／]",
+          "strip_split_quotes": true
+        },
+        {
+          "tag": "h4",
+          "within": {
+            "tag": "div",
+            "attrs": {
+              "class": "mw-parser-output"
+            }
+          },
+          "split_pattern": "[/／]",
+          "strip_split_quotes": true
+        }
+      ],
+      "validator": {
+        "reject": [],
+        "reviewed_words": [
+          "传说中的天蛇船",
+          "议事厅",
+          "地下酒窖",
+          "圣显厅",
+          "神的棋盘",
+          "私人寝室",
+          "陷坑"
+        ],
+        "ignore": [
+          "参考文献",
+          "参考资料",
+          "参考连结",
+          "参考链接",
+          "古国遗址",
+          "在彩绘群山之中",
+          "在镜璧之山前",
+          "注释",
+          "海岸到瞭望台",
+          "目录",
+          "相关链接",
+          "简介",
+          "被记述的故事",
+          "？？？"
+        ]
+      }
+    },
+    {
+      "id": "domains",
+      "label": "Domain names",
+      "parent": "places",
+      "description": "Domain profile names; retain separately from geography headings for validation.",
+      "match": {
+        "wiki_categories": [
+          "秘境"
+        ]
+      }
+    },
+    {
+      "id": "weapons",
+      "label": "Weapon names",
+      "parent": "equipment",
+      "description": "Weapon profile names, excluding acquisition guides and weapon attributes.",
+      "match": {
+        "wiki_categories": [
+          "武器"
+        ]
+      }
+    },
+    {
+      "id": "artifact_sets",
+      "label": "Artifact set names",
+      "parent": "equipment",
+      "description": "Artifact set profile headings, separate from individual pieces and set-effect prose.",
+      "match": {
+        "wiki_categories": [
+          "圣遗物套装"
+        ]
+      }
+    },
+    {
+      "id": "artifact_pieces",
+      "label": "Individual artifact piece names",
+      "parent": "equipment",
+      "description": "Named pieces embedded in artifact-set pages, using the relic tab name field rather than image filenames or slot labels.",
+      "match": {
+        "wiki_categories": [
+          "圣遗物套装"
+        ]
+      },
+      "extractors": [
+        {
+          "tag": "div",
+          "attrs": {
+            "class": "up"
+          },
+          "within": {
+            "tag": "div",
+            "attrs": {
+              "class": "main-line-wrap relic"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "materials",
+      "label": "Materials and ingredients",
+      "parent": "items",
+      "description": "Ascension, talent, enhancement, gathering, crafting and cooking materials. The wiki also labels some progression counters as materials; review those before inclusion.",
+      "match": {
+        "wiki_categories": [
+          "材料",
+          "素材",
+          "食材",
+          "特产",
+          "武器培养素材",
+          "武器突破素材",
+          "角色天赋素材",
+          "角色培养素材",
+          "角色突破素材",
+          "角色与武器培养素材",
+          "天赋培养素材",
+          "摆设素材",
+          "精炼材料",
+          "种子",
+          "锻造用矿石"
+        ]
+      }
+    },
+    {
+      "id": "other_items",
+      "label": "Other items, currencies and quest items",
+      "parent": "items",
+      "description": "Inventory names such as gadgets, currencies, diagrams, consumables and quest objects. Never treat a quest item as a quest solely because its category contains 任务.",
+      "match": {
+        "wiki_categories": [
+          "道具",
+          "任务道具",
+          "小道具",
+          "贵重物品",
+          "消耗品",
+          "冒险道具",
+          "通用货币",
+          "稀有货币",
+          "祈愿道具",
+          "兑换券",
+          "七国徽印",
+          "活动道具",
+          "锻造图纸",
+          "合成图纸",
+          "旋曜玉帛"
+        ],
+        "exclude_categories": [
+          "材料",
+          "素材",
+          "食材"
+        ]
+      },
+      "validator": {
+        "reviewed_words": [
+          "稻叶藤三郎久藏 绝笔"
+        ],
+        "allow_whitespace": [
+          "稻叶藤三郎久藏 绝笔"
+        ]
+      }
+    },
+    {
+      "id": "quests",
+      "label": "Mission and quest names",
+      "parent": "quests",
+      "description": "Individual missions, world/Archon/story/commission/event quests and named encounters. Series/chapter containers are kept separately.",
+      "match": {
+        "wiki_categories": [
+          "任务",
+          "世界任务",
+          "魔神任务",
+          "传说任务",
+          "委托任务",
+          "活动任务",
+          "隐藏任务",
+          "游逸旅闻",
+          "地图事件",
+          "活动事件",
+          "突发事件"
+        ],
+        "exclude_categories": [
+          "系列任务",
+          "多重系列任务",
+          "活动系列任务"
+        ]
+      }
+    },
+    {
+      "id": "quest_series",
+      "label": "Quest series, chapters and hangouts",
+      "parent": "quests",
+      "description": "Named mission series, chapters, tribal chronicles and hangout events, separate from individual quest steps.",
+      "match": {
+        "wiki_categories": [
+          "系列任务",
+          "多重系列任务",
+          "活动系列任务",
+          "部族纪闻",
+          "邀约事件",
+          "伴月纪闻"
+        ]
+      }
+    },
+    {
+      "id": "wildlife",
+      "label": "Wildlife and fish names",
+      "parent": "creatures",
+      "description": "Named animals and fish, separate from hostile enemy profiles.",
+      "match": {
+        "wiki_categories": [
+          "野生生物",
+          "可钓游鱼"
+        ]
+      }
+    },
+    {
+      "id": "food",
+      "label": "Food and drink names",
+      "parent": "items",
+      "description": "Prepared dishes, drinks and character specialty dishes; ingredients belong to materials.",
+      "match": {
+        "wiki_categories": [
+          "食物"
+        ]
+      }
+    },
+    {
+      "id": "furnishings",
+      "label": "Furnishings and furnishing sets",
+      "parent": "items",
+      "description": "Named furnishings and sets; keep as a separate review batch because there are many entries.",
+      "match": {
+        "wiki_categories": [
+          "摆设",
+          "摆设套装",
+          "大厅设施"
+        ]
+      }
+    },
+    {
+      "id": "books",
+      "label": "Book and readable names",
+      "parent": "items",
+      "description": "Book profile names and volumes; story prose is excluded.",
+      "match": {
+        "wiki_categories": [
+          "书籍",
+          "设定集"
+        ]
+      }
+    },
+    {
+      "id": "cosmetics",
+      "label": "Outfits, namecards and cosmetics",
+      "parent": "items",
+      "description": "Character outfits, wings, namecards, avatars, trails and other named cosmetics.",
+      "match": {
+        "wiki_categories": [
+          "角色衣装",
+          "角色装扮",
+          "名片",
+          "风之翼",
+          "头像",
+          "头像框",
+          "游迹",
+          "武器外观",
+          "臻冰造物外观"
+        ]
+      }
+    },
+    {
+      "id": "ugc_cosmetics",
+      "label": "Miliastra Wonderland outfits and cosmetics",
+      "parent": "optional_items",
+      "description": "The large 奇偶装扮 vocabulary is kept separate so it cannot swamp core game terms; decide whether to include it during review.",
+      "match": {
+        "wiki_categories": [
+          "奇偶装扮",
+          "单件装扮",
+          "装扮套装",
+          "奇偶互动"
+        ]
+      }
+    },
+    {
+      "id": "cards",
+      "label": "Genius Invokation card and card-accessory names",
+      "parent": "optional_items",
+      "description": "Named cards and accessories; card-rule explanations need their own vocabulary review.",
+      "match": {
+        "wiki_categories": [
+          "卡牌",
+          "卡牌/牌具"
+        ]
+      }
+    },
+    {
+      "id": "systems",
+      "label": "System and game-mode names",
+      "parent": "concepts",
+      "description": "Canonical names of game systems and modes. Cycle pages, character-specific references and tutorials belong to guides, not system-name vocabulary.",
+      "match": {
+        "titles": [
+          "七圣召唤",
+          "供奉",
+          "幻想真境剧诗",
+          "千星奇域",
+          "声望",
+          "尘歌壶",
+          "冒险等阶",
+          "冒险之证",
+          "成就系统",
+          "祈愿",
+          "集录祈愿",
+          "烹饪",
+          "合成",
+          "锻造",
+          "钓鱼",
+          "洞天宝鉴",
+          "纪行",
+          "深境螺旋",
+          "幽境危战",
+          "绘想游迹",
+          "千音雅集",
+          "游逸旅闻",
+          "见闻",
+          "世界等级",
+          "角色系统",
+          "商城",
+          "千星商城",
+          "备战",
+          "世界任务",
+          "传说任务",
+          "图鉴",
+          "武器",
+          "秘境",
+          "突发事件",
+          "纪游",
+          "邮件",
+          "元素能量学",
+          "队伍加成",
+          "向导笔记",
+          "地脉之花",
+          "宝箱",
+          "影域解析装置",
+          "心跳的记忆",
+          "忍冬之树",
+          "旋曜玉帛",
+          "月谕圣牌",
+          "根付之源",
+          "深境回廊",
+          "渊月螺旋",
+          "煅石之轮",
+          "猫尾酒馆",
+          "珍珠之歌",
+          "琉形蜃境",
+          "豪斗旅纪",
+          "颂愿",
+          "魔神任务"
+        ]
+      }
+    },
+    {
+      "id": "terms",
+      "label": "Gameplay and lore terms",
+      "parent": "concepts",
+      "description": "Gameplay concepts, glossary entries and explicitly identified lore terms. Exact titles avoid absorbing guides that merely discuss a term.",
+      "match": {
+        "wiki_categories": [
+          "术语"
+        ],
+        "titles": [
+          "元素反应",
+          "古名",
+          "圣遗物",
+          "尼伯龙根",
+          "元素",
+          "属性",
+          "武器属性",
+          "效果",
+          "神之心",
+          "元素附着论",
+          "韧性力学",
+          "七天神像",
+          "七龙王",
+          "三奉行",
+          "三月",
+          "仙人",
+          "亥珀波瑞亚",
+          "伊斯塔露",
+          "兰那罗",
+          "凯瑟琳",
+          "愚人众",
+          "海灯节",
+          "火",
+          "神樱",
+          "第三降临者",
+          "若娜瓦",
+          "赤王",
+          "逐月节",
+          "冒险家协会",
+          "冰炉节",
+          "卡谢伊",
+          "厄歌莉娅",
+          "厄里那斯",
+          "原海异种",
+          "夜叉",
+          "夜神之国",
+          "大慈树王",
+          "天使",
+          "天理",
+          "奥罗巴斯",
+          "娜布·玛莉卡塔",
+          "归终",
+          "归风佳酿节",
+          "御舆千代",
+          "无相生命",
+          "昆布丸",
+          "染血骑士",
+          "梦之树",
+          "水仙十字院",
+          "浅濑响",
+          "海洛塔帝",
+          "深渊咏者",
+          "深渊教团",
+          "温妮莎",
+          "炼金",
+          "狐斋宫",
+          "瓦尔萨格的日轮",
+          "瓦西里",
+          "甘露池",
+          "白沙皇",
+          "白露澈明之泉",
+          "白鹄骑士",
+          "盐之魔神",
+          "祀珑典仪",
+          "神之眼",
+          "移霄导天真君",
+          "笹百合",
+          "索赫蕾",
+          "纳塔龙众",
+          "纳贝里士",
+          "维瑟弗尼尔",
+          "缄默之殿",
+          "美露莘",
+          "羽球节",
+          "至冬冒险笔记",
+          "至冬宫·冰宫密令",
+          "花灵",
+          "花神诞祭",
+          "苏尔特洛奇",
+          "莎塔娜娅的苍银",
+          "莱茵多特",
+          "蕈兽",
+          "西风骑士团",
+          "谧源所",
+          "赤穗百目鬼",
+          "遗迹机兵",
+          "部族",
+          "铜雀",
+          "镀金旅团",
+          "阿佩普",
+          "阿斯莫代",
+          "隙境原体",
+          "雪山密室",
+          "雷利尔",
+          "雷穆利亚",
+          "雷鸟",
+          "霜夜灵嗣",
+          "露景泉",
+          "面团大王",
+          "风花节",
+          "骗骗花",
+          "魔女会",
+          "魔神",
+          "鲁斯坦",
+          "黄金",
+          "黑蛇众",
+          "黑话",
+          "龙族文明",
+          "龙蜥"
+        ],
+        "exclude_titles": [
+          "元素能量学",
+          "队伍加成"
+        ]
+      }
+    },
+    {
+      "id": "achievement_groups",
+      "label": "Achievement group names",
+      "parent": "achievements",
+      "description": "Achievement collection profiles identified by their 成就集内容 heading, including numbered series. Extract the collection name from the page heading, not the individual achievements or their descriptions.",
+      "match": {
+        "titles": [
+          "世外洞天·第一辑",
+          "尘世巡游·第七辑"
+        ],
+        "page_headings": [
+          "成就集内容"
+        ]
+      }
+    },
+    {
+      "id": "card_terms",
+      "label": "Card glossary terms",
+      "parent": "concepts",
+      "description": "Card explanation subpages, separate from general terms and card names. Capture only the term after 卡牌：词条解释/; inherited glossary categories on index pages do not qualify.",
+      "match": {
+        "title_patterns": [
+          "卡牌[：:]词条解释/.+"
+        ]
+      },
+      "extractors": [
+        {
+          "tag": "h1",
+          "attrs": {
+            "id": "firstHeading"
+          },
+          "capture_pattern": "卡牌[：:]词条解释/(.+)"
+        }
+      ]
+    },
+    {
+      "id": "versions",
+      "label": "Version updates and previews",
+      "parent": "reference_sources",
+      "example_kind": "source_page_names",
+      "description": "Version update features and version-preview pages. Examples are page names; define a targeted version-name extractor before including vocabulary.",
+      "match": {
+        "wiki_categories": [
+          "版本更新",
+          "前瞻直播"
+        ],
+        "title_patterns": [
+          "[0-9]+\\.[0-9]+版本.+(?:更新|专题).*",
+          "原神[0-9]+\\.[0-9]+版本前瞻直播文字版"
+        ]
+      },
+      "extractors": []
+    },
+    {
+      "id": "guides",
+      "label": "Guides, tutorials and gameplay reference pages",
+      "parent": "reference_sources",
+      "example_kind": "source_page_names",
+      "description": "Unmatched walkthroughs, collection routes, tutorials and character/mode reference subpages. Article titles are source labels; targeted extractors are needed before any contained vocabulary is included.",
+      "match": {
+        "fallback_only": true,
+        "wiki_categories": [
+          "教程",
+          "攻略",
+          "角色攻略整合",
+          "角色攻略",
+          "机制攻略",
+          "探索攻略",
+          "待审核攻略",
+          "其它攻略",
+          "配队攻略",
+          "考究攻略",
+          "其他攻略",
+          "活动攻略",
+          "游戏攻略",
+          "游戏攻略攻略",
+          "攻略攻略",
+          "同人攻略",
+          "角色语音",
+          "角色家园信息",
+          "幻想真境剧诗角色信息"
+        ],
+        "title_patterns": [
+          "教程[：:].+",
+          ".*(?:突破材料一览|全收集|快速采集一览表|探索专题|阵容搭配|培养解析|攻略).*",
+          "(?:声望|幻想真境剧诗|深境螺旋|渊月螺旋|幽境危战|千星奇域)/.+",
+          "[^/]+/(?:家园|语音|故事|幻想真境剧诗|专属交互事件)"
+        ]
+      },
+      "extractors": []
+    },
+    {
+      "id": "events",
+      "label": "Event names",
+      "parent": "events",
+      "description": "Named events, separate from event quests and walkthrough titles.",
+      "match": {
+        "wiki_categories": [
+          "活动",
+          "联动活动"
+        ]
+      },
+      "validator": {
+        "reviewed_words": [
+          "「狐行花坂 漫步世间」"
+        ],
+        "allow_whitespace": [
+          "「狐行花坂 漫步世间」"
+        ]
+      }
+    }
+  ]
+}
