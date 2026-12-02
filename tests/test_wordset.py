@@ -6,10 +6,21 @@ from genshin_dict.crawler import TraversalError
 from genshin_dict.exporters import is_single_ideograph, pinyin_for, write_fcitx, write_microsoft_dat_from_fcitx
 from genshin_dict.pipeline import Document, extracted_value, read_json, save_page, write_json
 from genshin_dict.taxonomy import cluster_terms
-from genshin_dict.wordset import BRACKETS, build_word_set, normalize_word
+from genshin_dict.wordset import BRACKETS, build_word_set, normalize_word, word_variants
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.mark.parametrize('source,expected', [
+    ('安娜·费奥·雪奈', {'安娜·费奥·雪奈', '安娜', '费奥', '雪奈'}),
+    ('甲.乙・丙･丁．戊', {'甲.乙・丙･丁．戊', '甲', '乙', '丙', '丁', '戊'}),
+    ('·甲·· 乙·', {'·甲·· 乙·', '甲', '乙'}),
+    ('甲·甲', {'甲·甲', '甲'}),
+    ('普通名称', {'普通名称'}),
+])
+def test_dot_separated_word_variants(source, expected):
+    assert word_variants(source) == expected
 
 
 @pytest.mark.parametrize('source,expected', [
@@ -85,17 +96,22 @@ def test_redirect_alias_and_third_descender_survive_wordset_and_exports(tmp_path
     cluster_terms(dump, workspace, ROOT / 'word-categories.json')
     build_word_set(dump, workspace, ROOT / 'ime-config.json', output)
     words = (output / 'filtered-words.txt').read_text(encoding='utf-8').splitlines()
-    assert set(words) == {full_name, '安娜丝塔夏', '第三降临者'}
+    assert set(words) == {full_name, '安娜丝塔夏', '费奥多罗夫娜', '雪奈茨娜娅', '第三降临者', '诺伊'}
     sources = read_json(output / 'filtered-words.sources.json')['sources']
-    alias = next(row for row in sources if row['word'] == '安娜丝塔夏')
+    alias = next(row for row in sources if row['word'] == row['original_word'] == '安娜丝塔夏')
     assert alias['url'].endswith(quote('安娜丝塔夏'))
+    part = next(row for row in sources if row['word'] == '费奥多罗夫娜')
+    assert part['original_word'] == full_name
+    assert part['category'] == 'character_profiles_review'
+    category_words = (output / 'ime-word-set/character_profiles_review.txt').read_text(encoding='utf-8').splitlines()
+    assert set(category_words) == set(words) - {'第三降临者', '诺伊'}
     fcitx = output / 'fcitx.txt'
     microsoft = output / 'dictionary.lex'
     write_fcitx(words, fcitx)
     write_microsoft_dat_from_fcitx(fcitx, microsoft)
     exported = {row.rsplit(' ', 2)[0] for row in fcitx.read_text(encoding='utf-8').splitlines()}
     assert exported == set(words)
-    assert struct.unpack_from('<I', microsoft.read_bytes(), 28)[0] == 3
+    assert struct.unpack_from('<I', microsoft.read_bytes(), 28)[0] == 6
 
 
 def test_selected_word_set_excludes_categories_and_merges_normalized_names(tmp_path):
@@ -120,10 +136,10 @@ def test_selected_word_set_excludes_categories_and_merges_normalized_names(tmp_p
     cluster_terms(dump, workspace, ROOT / 'word-categories.json')
     report = build_word_set(dump, workspace, ROOT / 'ime-config.json', output)
     words = (output / 'filtered-words.txt').read_text(encoding='utf-8').splitlines()
-    assert words == sorted({'旅行者', '琴', '普通攻击·斩', '雾切之回光', '公平的哲学'})
+    assert words == sorted({'旅行者', '琴', '普通攻击·斩', '普通攻击', '斩', '雾切之回光', '公平的哲学', '诺伊'})
     assert not any(char in BRACKETS for word in words for char in word)
     assert report['included_categories'] == 16
-    assert report['unique_words'] == 5
+    assert report['unique_words'] == 8
     assert report['skipped_empty_sources'][0]['title'] == '霜月·地理'
     sources = read_json(output / 'filtered-words.sources.json')['sources']
     assert {row['original_word'] for row in sources if row['word'] == '旅行者'} == {'旅行者（火）', '旅行者（水）'}
@@ -137,3 +153,41 @@ def test_selected_word_set_excludes_categories_and_merges_normalized_names(tmp_p
     with pytest.raises(TraversalError, match='every category'):
         build_word_set(dump, workspace, tmp_path / 'incomplete.json', output)
     assert (output / 'filtered-words.txt').read_text(encoding='utf-8').splitlines() == words
+
+
+def test_manual_words_merge_with_sources_and_fail_before_replacing_output(tmp_path):
+    dump, workspace, output = tmp_path / 'html', tmp_path / 'categories', tmp_path / 'output'
+    save_page(dump, 'https://wiki.biligame.com/ys/term', '<h1 id="firstHeading">第三降临者</h1>')
+    cluster_terms(dump, workspace, ROOT / 'word-categories.json')
+    config = read_json(ROOT / 'ime-config.json')
+    config_path = tmp_path / 'config.json'
+    write_json(config_path, config)
+    manual = tmp_path / 'dist/manual-words.txt'
+    manual.parent.mkdir()
+    manual.write_text('\ufeff# Custom vocabulary\n\n 诺伊 \n诺伊\n第三降临者\n「甲」·乙（旧）\n', encoding='utf-8')
+    report = build_word_set(dump, workspace, config_path, output)
+    expected = {'诺伊', '第三降临者', '甲·乙', '甲', '乙'}
+    word_path = output / 'filtered-words.txt'
+    assert word_path.read_text(encoding='utf-8').splitlines() == sorted(expected)
+    assert (output / 'ime-word-set/manual.txt').read_text(encoding='utf-8').splitlines() == sorted(expected)
+    assert report['manual_unique_words'] == report['unique_words'] == 5
+    sources = read_json(output / 'filtered-words.sources.json')['sources']
+    row = next(row for row in sources if row['word'] == '诺伊')
+    assert row['category'] == 'manual'
+    assert row['source_file'] == str(manual)
+    assert row['line'] == 3
+    original_output = word_path.read_bytes()
+    manual.write_text('invalid word\n', encoding='utf-8')
+    with pytest.raises(TraversalError, match='whitespace'):
+        build_word_set(dump, workspace, config_path, output)
+    assert word_path.read_bytes() == original_output
+    config['manual_words_file'] = 'missing.txt'
+    write_json(config_path, config)
+    with pytest.raises(FileNotFoundError):
+        build_word_set(dump, workspace, config_path, output)
+    assert word_path.read_bytes() == original_output
+    del config['manual_words_file']
+    write_json(config_path, config)
+    build_word_set(dump, workspace, config_path, output)
+    assert word_path.read_text(encoding='utf-8') == '第三降临者\n'
+    assert (output / 'ime-word-set/manual.txt').read_text(encoding='utf-8') == ''

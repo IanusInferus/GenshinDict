@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "manual_words_file": "dist/manual-words.txt",
   "normalization": {
     "remove_parenthetical_contents": true,
     "remove_bracket_characters": true

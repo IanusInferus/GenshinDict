@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 
 from .crawler import TraversalError
 from .pipeline import digest, extract_group, group_ids, read_json, write_json
@@ -37,6 +38,11 @@ def normalize_word(word: str, normalization: dict) -> str:
     return normalized
 
 
+def word_variants(word: str) -> set[str]:
+    """Keep the full normalized word and each nonempty dot-separated part."""
+    return {word} | {part.strip() for part in re.split(r'[.·・･．]', word) if part.strip()}
+
+
 def build_word_set(directory: Path, workspace: Path, config_path: Path, output: Path) -> dict:
     assign_unclassified(workspace)
     config = read_json(config_path)
@@ -55,6 +61,8 @@ def build_word_set(directory: Path, workspace: Path, config_path: Path, output: 
     if not any(selection.values()):
         raise TraversalError('No categories selected for the IME word set')
     normalization = config.get('normalization', {})
+    manual_path = config_path.parent / config['manual_words_file'] if config.get('manual_words_file') else None
+    manual_data = manual_path.read_bytes() if manual_path else b''
     words = set()
     source_words = set()
     provenance = []
@@ -63,6 +71,22 @@ def build_word_set(directory: Path, workspace: Path, config_path: Path, output: 
     reports = []
     results = []
     category_words = {}
+    manual_words = set()
+    for line_number, line in enumerate(manual_data.decode('utf-8-sig').splitlines(), start=1):
+        original = line.strip()
+        if not original or original.startswith('#'):
+            continue
+        word = normalize_word(original, normalization)
+        if any(char.isspace() for char in word):
+            raise TraversalError(f'Manual word contains whitespace at {manual_path}:{line_number}')
+        variants = word_variants(word)
+        manual_words.update(variants)
+        words.update(variants)
+        source_words.add(original)
+        provenance.extend({'category': 'manual', 'source_file': str(manual_path), 'line': line_number,
+                           'original_word': original, 'word': variant} for variant in sorted(variants))
+        if word != original:
+            normalizations[original] = word
     for group in groups:
         slug = group['term_category']
         folder = workspace / group['id']
@@ -90,9 +114,11 @@ def build_word_set(directory: Path, workspace: Path, config_path: Path, output: 
             original = row['word']
             word = normalize_word(original, normalization)
             source_words.add(original)
-            words.add(word)
-            normalized_words.add(word)
-            provenance.append({**row, 'category': slug, 'original_word': original, 'word': word})
+            variants = word_variants(word)
+            words.update(variants)
+            normalized_words.update(variants)
+            provenance.extend({**row, 'category': slug, 'original_word': original, 'word': variant}
+                              for variant in sorted(variants))
             if word != original:
                 normalizations[original] = word
         category_words[slug] = normalized_words
@@ -113,14 +139,17 @@ def build_word_set(directory: Path, workspace: Path, config_path: Path, output: 
         write_json(folder / 'result.json', result)
     category_output = output / 'ime-word-set'
     category_output.mkdir(parents=True, exist_ok=True)
-    for slug in selection:
-        selected_words = category_words.get(slug, set())
+    for slug in [*selection, 'manual']:
+        selected_words = manual_words if slug == 'manual' else category_words.get(slug, set())
         (category_output / (slug + '.txt')).write_text(
             '\n'.join(sorted(selected_words)) + ('\n' if selected_words else ''), encoding='utf-8')
     report = {'config_sha256': digest(config_path.read_bytes()),
               'normalization': normalization, 'included_categories': sum(selection.values()),
               'excluded_categories': len(selection) - sum(selection.values()),
               'source_unique_words': len(source_words), 'unique_words': len(words),
+              'manual_words_file': str(manual_path) if manual_path else None,
+              'manual_words_sha256': digest(manual_data) if manual_path else None,
+              'manual_unique_words': len(manual_words),
               'normalizations': [{'original': original, 'normalized': normalized}
                                  for original, normalized in sorted(normalizations.items())],
               'skipped_empty_sources': skipped, 'groups': reports}
